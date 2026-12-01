@@ -33,6 +33,7 @@
   </div>
   <div class="card"><h3>Devis</h3>
     <label class="f" for="d_obj">Objet</label><input id="d_obj" data-d="obj" placeholder="Ex. Chape liquide + carrelage séjour 45 m²">
+    <div class="g2"><div><label class="f" for="d_debut">Début des travaux prévu</label><input type="date" id="d_debut" data-d="debut"></div><div><label class="f" for="d_duree">Durée estimée</label><input id="d_duree" data-d="duree" placeholder="Ex. 4 jours + 7 jours de séchage"></div></div>
     <div class="g2"><div><label class="f" for="d_date">Date</label><input type="date" id="d_date" data-d="date"></div><div><label class="f" for="d_valid">Validité (jours)</label><input type="number" min="1" id="d_valid" data-d="valid"></div></div>
   </div>
   <div class="card"><h3>Métré</h3><p class="muted" style="margin:0 0 6px">Mesures en mètres. La surface et le périmètre remplissent les quantités en m² et en ml.</p>
@@ -43,7 +44,7 @@
   </div>
   <div class="card"><h3>Prestations</h3><p class="muted" style="margin:0">Dans Qté, vous pouvez taper un calcul : 5,2*4,1 ou 12+8,5.</p>
     <div id="linesD"></div>
-    <div class="row" style="margin-top:8px"><button class="go" id="eCat">+ Mes prestations</button><button id="eLine">+ Ligne libre</button></div>
+    <div class="row" style="margin-top:8px"><button class="go" id="eCat">+ Mes prestations</button><button id="eLine">+ Ligne libre</button><button id="eSec">+ Section</button><button id="eTxt">+ Texte</button></div>
   </div>
   <div class="card" id="matCard"><h3>Matériaux à prévoir</h3><p class="muted" style="margin:0 0 6px">Calculé d'après la composition de vos prestations, arrondi à l'unité d'achat.</p><div id="matList"></div><button id="matShare" style="width:100%;margin-top:8px">Envoyer la liste (fournisseur, collègue…)</button></div>
   <div class="card"><h3>Totaux</h3>
@@ -67,6 +68,7 @@
     <button id="eWa">Message WhatsApp</button>
     <button id="ePlan">Planifier le chantier</button>
     <button id="eDup">Dupliquer</button>
+    <button id="eTpl" class="wide">Enregistrer comme modèle</button>
     <button id="eDel" class="danger wide">Supprimer le devis</button>
   </div>
 </section>
@@ -99,7 +101,8 @@
     <button class="go wide" id="fPdf">Envoyer la facture (PDF)</button>
     <button id="fSave">Enregistrer le PDF</button>
     <button id="fWa">Message WhatsApp</button>
-    <button id="fDevis" class="wide">Voir le devis</button>
+    <button id="fDevis">Voir le devis</button>
+    <button id="fAv">Créer un avoir</button>
     <button id="fDel" class="danger wide">Supprimer la facture</button>
   </div>
 </section>
@@ -130,6 +133,8 @@
     <div class="g2"><div><label class="f" for="m_siret">SIRET</label><input id="m_siret" data-m="siret"></div><div><label class="f" for="m_tva">N° TVA intracom.</label><input id="m_tva" data-m="tva"></div></div>
     <label class="f" for="m_ass">Assurance décennale (assureur, n° de contrat, zone couverte)</label><input id="m_ass" data-m="ass" placeholder="Mention obligatoire sur les devis et factures du bâtiment">
     <label class="f" for="m_tauxMO">Coût horaire de la main-d'œuvre (€ HT / heure, charges comprises)</label><input id="m_tauxMO" data-m="tauxMO" inputmode="decimal" placeholder="Ex. 38">
+    <label class="f" for="m_med">Médiateur de la consommation (nom et site web, obligatoire avec les particuliers)</label><input id="m_med" data-m="med" placeholder="Ex. CM2C – www.cm2c.net">
+    <label class="f" for="m_mentDev">Mentions ajoutées à vos devis</label><textarea id="m_mentDev" data-m="mentDev" rows="2" placeholder="Ex. Devis gratuit. Travaux réalisés selon les DTU en vigueur."></textarea>
     <label class="f" for="m_iban">IBAN (affiché sur les factures)</label><input id="m_iban" data-m="iban">
     <label class="f" for="m_logo">Logo (facultatif)</label><div class="row"><button id="logoBtn">Choisir une image</button><button id="logoDel" class="ghost">Retirer</button><img id="logoImg" alt="" style="max-height:44px;max-width:120px"></div>
   </div>
@@ -225,6 +230,12 @@
 <!-- recherche dans les tarifs -->
 <div class="ov" id="ovLib"><div class="sh"><h2>Mes tarifs fournisseurs<button type="button" class="ghost" data-close>Fermer</button></h2>
   <input id="qLib" type="search" placeholder="Chercher : colle c2, joint gris, ragréage…"><p class="muted" id="libHint" style="margin:6px 0"></p><div id="libList"></div></div></div>
+<!-- nouveau devis : modèles -->
+<div class="ov" id="ovNew"><div class="sh"><h2>Nouveau devis<button type="button" class="ghost" data-close>Fermer</button></h2><p class="muted" style="margin:0 0 8px">Partez d'un modèle pour gagner du temps, ou d'un devis vierge.</p><div id="tplList"></div></div></div>
+<div class="ov" id="ovTpl"><form class="sh" id="tplF"><h2>Enregistrer comme modèle<button type="button" class="ghost" data-close>Annuler</button></h2>
+  <p class="muted" style="margin:0 0 8px">Le modèle garde les lignes, sections, options, métré et conditions, mais pas le client.</p>
+  <label class="f" for="tplNom">Nom du modèle</label><input id="tplNom" required placeholder="Ex. Salle de bain complète">
+  <button class="go" type="submit" style="width:100%;margin-top:12px">Enregistrer le modèle</button></form></div>
 <!-- confirm -->
 <div class="ov" id="ovAsk"><div class="sh"><h2 id="askT">Confirmer</h2><p id="askM"></p><div class="row"><button id="askNo" class="grow">Annuler</button><button id="askOk" class="go grow">Confirmer</button></div></div></div>
 <input type="file" id="filePh" accept="image/*" multiple hidden>

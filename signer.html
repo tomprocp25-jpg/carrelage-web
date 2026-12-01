@@ -26,6 +26,7 @@ h1{font-size:clamp(30px,6vw,40px);line-height:1.05;margin:0;color:var(--brickInk
 table{width:100%;border-collapse:collapse;font-size:15px}
 th{font-size:13px;color:var(--mute);font-weight:500;text-align:left;border-bottom:2px solid var(--ink);padding:6px}
 td{border-bottom:1px solid var(--line);padding:8px 6px;vertical-align:top}
+.sec td{background:var(--soft);font-weight:700;border-bottom:0;padding-top:10px}.txt td{color:var(--mute);font-style:italic;border-bottom:0}.opt td{color:var(--mute)}
 .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tots{margin:16px 0 0 auto;max-width:340px;font-variant-numeric:tabular-nums}
 .tots div{display:flex;justify-content:space-between;gap:10px;padding:4px 0}
@@ -74,11 +75,12 @@ function render(){const d=DV,me=d.me||{},t=d.tots||{},fr=d.franchise,until=addDa
   <div class="cli"><div class="l">CLIENT</div><b>${esc(d.client?.nom)}</b><div class="small">${esc(d.client?.adr)}</div></div>
   ${d.chantier?`<p class="small" style="margin:14px 0 0">Adresse du chantier : ${esc(d.chantier)}</p>`:''}
   ${d.obj?`<p class="obj">Objet : ${esc(d.obj)}</p>`:'<div style="height:16px"></div>'}
-  <table><thead><tr><th>Désignation</th><th class="n">Qté</th><th class="n hide">PU HT</th>${fr?'':'<th class="n hide">TVA</th>'}<th class="n">Total HT</th></tr></thead><tbody>${(d.lines||[]).map(l=>`<tr><td>${esc(l.d)}</td><td class="n">${esc(fmtN(l.q))} ${esc(l.u)}</td><td class="n hide">${eur(l.p)}</td>${fr?'':`<td class="n hide">${esc(fmtN(l.t))} %</td>`}<td class="n">${eur(Math.round(l.q*l.p*100)/100)}</td></tr>`).join('')}</tbody></table>
+  <table><thead><tr><th>Désignation</th><th class="n">Qté</th><th class="n hide">PU HT</th>${fr?'':'<th class="n hide">TVA</th>'}<th class="n">Total HT</th></tr></thead><tbody>${(d.lines||[]).map(l=>{const cs=fr?4:5;if(l.k==='sec')return `<tr class="sec"><td colspan="${cs}">${esc(l.d)}</td></tr>`;if(l.k==='txt')return `<tr class="txt"><td colspan="${cs}">${esc(l.d)}</td></tr>`;const oo=l.opt&&!l.inc,pre=l.opt?(l.inc?'Option retenue : ':'Option (non incluse) : '):'';
+  return `<tr${oo?' class="opt"':''}><td>${esc(pre+l.d)}</td><td class="n">${esc(fmtN(l.q))} ${esc(l.u)}</td><td class="n hide">${eur(l.p)}</td>${fr?'':`<td class="n hide">${esc(fmtN(l.t))} %</td>`}<td class="n">${oo?'(':''}${eur(Math.round(l.q*l.p*100)/100)}${oo?')':''}</td></tr>`}).join('')}</tbody></table>
   <div class="tots"><div><span>Total HT</span><span>${eur(t.ht)}</span></div>${t.rem?`<div><span>Remise ${esc(fmtN(d.remise))} %</span><span>− ${eur(t.rem)}</span></div><div><span>Total HT net</span><span>${eur(t.base)}</span></div>`:''}
    ${fr?'':Object.keys(t.tv||{}).sort((a,b)=>a-b).map(k=>`<div><span>TVA ${esc(fmtN(k))} %</span><span>${eur(t.tv[k])}</span></div>`).join('')}
    <div class="big"><span>${fr?'Net à payer':'Total TTC'}</span><span>${eur(t.ttc)}</span></div>${d.acompte?`<div class="ac"><span>Acompte ${esc(fmtN(d.acompte))} % à la signature</span><span>${eur(t.ac)}</span></div>`:''}
-   ${fr?'<div class="ac"><span>TVA non applicable, art. 293 B du CGI</span></div>':''}</div>
+   ${fr?'<div class="ac"><span>TVA non applicable, art. 293 B du CGI</span></div>':''}${t.opt?`<div class="ac"><span>Options proposées non incluses</span><span>${eur(t.opt)} HT</span></div>`:''}</div>
   ${d.cond?`<div class="blk"><b>Conditions de paiement</b>${esc(d.cond)}</div>`:''}${d.notes?`<div class="blk"><b>Remarques</b>${esc(d.notes)}</div>`:''}${me.ass?`<div class="blk"><b>Assurance décennale</b>${esc(me.ass)}</div>`:''}
   <div class="signbox" id="signbox"></div>`;
  const sb=$('#signbox');

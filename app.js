@@ -1,6 +1,6 @@
 'use strict';
 {
-const APP_VER='1.4';
+const APP_VER='1.5';
 /* ================= utilitaires ================= */
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -69,25 +69,28 @@ window.appFlush=()=>persist(true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){persist(true);autoBackup(false)}});
 
 /* ================= calculs ================= */
-function calc(X){const r=1-num(X.remise)/100,R={};let brut=0,ded=0;
- for(const l of X.lines||[]){const t=r2(num(l.q)*num(l.p)),k=X.franchise?0:num(l.t),o=R[k]=R[k]||{ls:0,nd:0};o.ls+=t;if(l.ded)ded+=t;else{brut+=t;o.nd+=t}}
+const priced=l=>!l.k&&!(l.opt&&!l.inc);
+function calc(X){const r=1-num(X.remise)/100,R={};let brut=0,ded=0,opt=0;
+ for(const l of X.lines||[]){if(!priced(l)){if(l.opt&&!l.k)opt+=r2(num(l.q)*num(l.p));continue}const t=r2(num(l.q)*num(l.p)),k=X.franchise?0:num(l.t),o=R[k]=R[k]||{ls:0,nd:0};o.ls+=t;if(l.ded)ded+=t;else{brut+=t;o.nd+=t}}
  const tv={},bb={};let rem=0;
  for(const k in R){const o=R[k];o.ls=r2(o.ls);o.al=r2(o.nd*(1-r));o.base=r2(o.ls-o.al);o.tax=X.franchise?0:r2(o.base*num(k)/100);rem+=o.al;bb[k]=o.base;if(!X.franchise)tv[k]=o.tax}
  const base=r2(Object.values(R).reduce((a,o)=>a+o.base,0)),tva=r2(Object.values(tv).reduce((a,b)=>a+b,0)),ttc=r2(base+tva);
- return{ht:r2(brut),rem:r2(rem),ded:r2(ded),base,tv,bb,R,tva,ttc,ac:r2(ttc*num(X.acompte)/100)}}
+ return{ht:r2(brut),rem:r2(rem),ded:r2(ded),base,tv,bb,R,tva,ttc,ac:r2(ttc*num(X.acompte)/100),opt:r2(opt)}}
 const hasComp=c=>!!((c.comp&&c.comp.length)||num(c.h)>0);
 const matCost=c=>(c.comp||[]).reduce((a,m)=>a+num(m.k)*num(m.pu),0);
 const costOf=c=>hasComp(c)?r2(matCost(c)+num(c.h)*num(S.me.tauxMO)):num(c.c);
 const showM=()=>S.me.showMarge!==false;
-function marge(X){let cost=0,has=false;for(const l of X.lines||[]){if(l.ded)continue;if(num(l.c)>0)has=true;cost+=num(l.q)*num(l.c)}const v=calc(X).base;return{has,cost:r2(cost),m:r2(v-cost),pct:v?(v-cost)/v*100:0}}
-function bbOf(X,keep){const r=1-num(X.remise)/100,bb={};for(const l of X.lines||[]){if(keep&&!keep(l))continue;const t=r2(num(l.q)*num(l.p)),b=l.ded?t:t*r,k=X.franchise?0:num(l.t);bb[k]=(bb[k]||0)+b}return bb}
+function marge(X){let cost=0,has=false;for(const l of X.lines||[]){if(l.ded||!priced(l))continue;if(num(l.c)>0)has=true;cost+=num(l.q)*num(l.c)}const v=calc(X).base;return{has,cost:r2(cost),m:r2(v-cost),pct:v?(v-cost)/v*100:0}}
+function bbOf(X,keep){const r=1-num(X.remise)/100,bb={};for(const l of X.lines||[]){if(!priced(l)||(keep&&!keep(l)))continue;const t=r2(num(l.q)*num(l.p)),b=l.ded?t:t*r,k=X.franchise?0:num(l.t);bb[k]=(bb[k]||0)+b}return bb}
 const sumO=o=>Object.values(o).reduce((a,b)=>a+b,0);
 const paid=F=>r2((F.paiements||[]).reduce((s,p)=>s+num(p.montant),0));
-function fStat(F){const t=calc(F).ttc,p=paid(F);if(p>=t-0.005)return'payee';if(addDays(F.date,F.ech)<today())return'retard';return p>0?'partiel':'apayer'}
-const FSTAT={apayer:'À payer',partiel:'Partiellement payée',payee:'Payée',retard:'En retard'};
+function fStat(F){if(F.type==='avoir')return'avoir';const t=calc(F).ttc,cr=credited(F),p=paid(F)+cr;if(cr>=t-0.005&&t>0)return'annulee';if(p>=t-0.005)return'payee';if(addDays(F.date,F.ech)<today())return'retard';return p>0?'partiel':'apayer'}
+const FSTAT={apayer:'À payer',partiel:'Partiellement payée',payee:'Payée',retard:'En retard',annulee:'Annulée par avoir',avoir:'Avoir'};
+const credited=F=>r2(Object.values(S.factures).filter(a=>a.type==='avoir'&&a.refId===F.id).reduce((s,a)=>s+calc(a).ttc,0));
+const sgn=f=>f.type==='avoir'?-1:1;
 const STAT={brouillon:'Brouillon',envoye:'Envoyé',accepte:'Accepté',refuse:'Refusé'};
 const TYPES={chantier:'Chantier',visite:'Visite / métré',rdv:'Rendez-vous',autre:'Autre'};
-const FTYPE={acompte:'Facture d\'acompte',solde:'Facture de solde',totale:'Facture',situation:'Situation de travaux'};
+const FTYPE={acompte:'Facture d\'acompte',solde:'Facture de solde',totale:'Facture',situation:'Situation de travaux',avoir:'Avoir'};
 const cliName=id=>S.clients[id]?.nom||'';
 const facturesOf=dvId=>Object.values(S.factures).filter(f=>f.devisId===dvId).sort((a,b)=>a.no.localeCompare(b.no));
 
@@ -177,16 +180,17 @@ function toRelance(){const out=[];
  for(const f of Object.values(S.factures))if(fStat(f)==='retard'){const last=(f.relances||[]).at(-1);if(!last||daysSince(last)>=7)out.push({k:'f',x:f,days:daysSince(addDays(f.date,f.ech))})}
  return out.sort((a,b)=>b.days-a.days)}
 function renderHome(){const m=today().slice(0,7),F=Object.values(S.factures),DV=Object.values(S.devis);
- const caM=F.filter(f=>f.date.startsWith(m)).reduce((s,f)=>s+calc(f).base,0);
+ const caM=F.filter(f=>f.date.startsWith(m)).reduce((s,f)=>s+sgn(f)*calc(f).base,0);
  const enc=F.reduce((s,f)=>s+(f.paiements||[]).filter(p=>(p.date||'').startsWith(m)).reduce((a,p)=>a+num(p.montant),0),0);
  const acc=DV.filter(d=>d.statut==='accepte'&&(d.acceptedAt||'').startsWith(m)),hasM=acc.some(d=>marge(d).has),mg=acc.reduce((s,d)=>s+marge(d).m,0);
  const late=F.filter(f=>fStat(f)==='retard'),lateAmt=late.reduce((s,f)=>s+calc(f).ttc-paid(f),0),R=toRelance();
  let h='';
  if(DV.length+F.length&&daysSince(S.lastBackup)>=7)h+=`<div class="banner"><span class="grow">${S.lastBackup?`Dernière sauvegarde il y a ${daysSince(S.lastBackup)} jours.`:'Aucune sauvegarde pour l\'instant.'} Protégez vos données.</span><button id="hBk">Sauvegarder</button></div>`;
+ h+=`<div class="qa"><button class="go" data-qa="devis">+ Devis</button><button data-qa="rdv">+ Rendez-vous</button><button data-qa="client">+ Client</button></div>`;
  h+=`<div class="home"><button class="stat" data-go="factures"><b>${eur(caM)}</b><span>facturé HT ce mois-ci</span></button><button class="stat" data-go="factures"><b>${eur(enc)}</b><span>encaissé ce mois-ci</span></button><button class="stat${late.length?' alert':''}" data-go="factures"><b>${eur(lateAmt)}</b><span>${late.length} facture(s) en retard</span></button><button class="stat" data-go="devis"><b>${showM()&&hasM?eur(mg):'—'}</b><span>${showM()&&hasM?'marge des devis acceptés ce mois-ci':'marge du mois (indiquez vos coûts)'}</span></button></div>`;
  if(R.length)h+=`<div class="card"><h3>À relancer (${R.length})</h3>${R.map(r=>{const x=r.x,nm=r.k==='d'?cliName(x.clientId):x.client?.nom,n=(x.relances||[]).length;return `<div class="rl"><span><b>${esc(nm||'Client')}</b> · ${eur(r.k==='d'?calc(x).ttc:calc(x).ttc-paid(x))}</span><button data-rel="${r.k}:${esc(x.id)}">Relancer</button><span class="b">${r.k==='d'?`Devis ${esc(x.no)} envoyé il y a ${r.days} j`:`Facture ${esc(x.no)} en retard de ${r.days} j`}${n?` · ${n} relance(s)`:''}</span></div>`}).join('')}</div>`;
  $('#home').innerHTML=h}
-$('#home').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='hBk'){show('reg');return}if(b.dataset.go){show(b.dataset.go);return}if(b.dataset.rel){const i=b.dataset.rel.indexOf(':');relancer(b.dataset.rel.slice(0,i),b.dataset.rel.slice(i+1))}});
+$('#home').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.qa){const q=b.dataset.qa;if(q==='devis'){show('devis');newDevisFlow()}else if(q==='rdv')openEv(null,{date:today()});else openCliForm(null,id=>openClient(id));return}if(b.id==='hBk'){show('reg');return}if(b.dataset.go){show(b.dataset.go);return}if(b.dataset.rel){const i=b.dataset.rel.indexOf(':');relancer(b.dataset.rel.slice(0,i),b.dataset.rel.slice(i+1))}});
 function relancer(k,id){const x=k==='d'?S.devis[id]:S.factures[id];if(!x)return;const tel=k==='d'?S.clients[x.clientId]?.tel:x.client?.tel,n=(x.relances||[]).length,sig=`\nCordialement,${S.me.nom?'\n'+S.me.nom:''}${S.me.tel?' – '+S.me.tel:''}`;
  const msg=k==='d'?`Bonjour${cliName(x.clientId)?' '+cliName(x.clientId):''},\nJe me permets de revenir vers vous au sujet de mon devis n° ${x.no}${x.obj?' ('+x.obj+')':''} de ${eur(calc(x).ttc)} ${x.franchise?'net':'TTC'}, envoyé le ${frDate(x.envoyeAt||x.date)}. Avez-vous pu en prendre connaissance ? Je reste disponible pour en parler ou l'ajuster.${sig}`
   :`Bonjour${x.client?.nom?' '+x.client.nom:''},\n${n?'Nouvelle relance : s':'S'}auf erreur de ma part, la facture n° ${x.no} du ${frDate(x.date)}, échue le ${frDate(addDays(x.date,x.ech))}, reste à régler pour ${eur(r2(calc(x).ttc-paid(x)))}.${S.me.iban?`\nIBAN : ${S.me.iban}`:''}\nSi le règlement est déjà parti, merci de ne pas tenir compte de ce message.${sig}`;
@@ -224,7 +228,7 @@ $('#v-client').addEventListener('click',e=>{const b=e.target.closest('button');i
  if(b.dataset.d)openDevis(b.dataset.d);else if(b.dataset.f)openFact(b.dataset.f);else if(b.dataset.e)openEv(S.rdv[b.dataset.e])});
 $('#cEdit').onclick=()=>openCliForm(S.clients[C]);
 $('#cRdv').onclick=()=>{const c=S.clients[C];openEv(null,{type:'visite',titre:'Visite / métré',h1:'09:00',h2:'10:00',clientId:C,adr:oneLine(c.adr)})};
-$('#cDevis').onclick=()=>{const D=newDevis();D.clientId=C;persist();openDevis(D.id)};
+$('#cDevis').onclick=()=>newDevisFlow(C);
 $('#cDel').onclick=async()=>{const n=Object.values(S.devis).filter(d=>d.clientId===C).length+Object.values(S.factures).filter(f=>f.clientId===C).length;
  if(n){toast('Ce client a des devis ou des factures : impossible de le supprimer.');return}
  if(!await ask('Supprimer ce client ? Ses rendez-vous resteront dans l\'agenda.','Supprimer'))return;delete S.clients[C];persist();show('clients')};
@@ -254,7 +258,18 @@ $('#chipsD').onclick=e=>{const b=e.target.closest('[data-f]');if(b){filtD=b.data
 $('#listD').onclick=e=>{const b=e.target.closest('[data-id]');if(b)openDevis(b.dataset.id)};
 function newDevis(){S.seqD++;const D={id:uid(),no:`D-${year()}-${String(S.seqD).padStart(3,'0')}`,date:today(),valid:30,statut:'brouillon',clientId:'',obj:'',chantier:'',lines:[],remise:0,acompte:30,franchise:false,
  cond:'Acompte à la signature, solde à la fin des travaux. Paiement par virement ou chèque.',notes:'',metre:{pieces:[],chute:10},created:Date.now()};S.devis[D.id]=D;persist();return D}
-$('#fabD').onclick=()=>{const D=newDevis();openDevis(D.id);pickClient(id=>{D.clientId=id;persist();renderEdit()})};
+function startDevis(tid,cid){const D=newDevis(),t=tid&&S.tpl?.[tid];if(t){Object.assign(D,clone({obj:t.obj||'',lines:t.lines||[],cond:t.cond||D.cond,notes:t.notes||'',remise:t.remise||0,acompte:t.acompte??30,franchise:!!t.franchise,metre:t.metre||{pieces:[],chute:10},duree:t.duree||''}))}
+ if(cid){D.clientId=cid;persist();openDevis(D.id);return}persist();openDevis(D.id);pickClient(id=>{D.clientId=id;persist();renderEdit()})}
+let newCid=null;
+function newDevisFlow(cid){newCid=cid||null;const T=Object.values(S.tpl||{});if(!T.length){startDevis(null,newCid);return}
+ $('#tplList').innerHTML=`<button class="it" data-tpl=""><span class="a">Devis vierge</span><span></span></button>`+T.sort((a,b)=>a.nom.localeCompare(b.nom)).map(t=>`<div class="row" style="flex-wrap:nowrap"><button class="it grow" data-tpl="${esc(t.id)}"><span class="a">${esc(t.nom)}</span><span class="m">${eur(calc(t).ttc)}</span><span class="b">${(t.lines||[]).filter(priced).length} ligne(s)${t.obj?' · '+esc(t.obj):''}</span></button><button class="x" data-tdel="${esc(t.id)}" aria-label="Supprimer le modèle">✕</button></div>`).join('');openOv('ovNew')}
+$('#tplList').addEventListener('click',async e=>{const d=e.target.closest('[data-tdel]');if(d){if(await ask('Supprimer ce modèle de devis ?','Supprimer')){delete S.tpl[d.dataset.tdel];persist();$('#ovNew').classList.remove('on');newDevisFlow(newCid)}return}
+ const b=e.target.closest('[data-tpl]');if(!b)return;$('#ovNew').classList.remove('on');startDevis(b.dataset.tpl,newCid)});
+$('#fabD').onclick=()=>newDevisFlow();
+$('#eTpl').onclick=()=>{$('#tplNom').value=D.obj||'';openOv('ovTpl');$('#tplNom').focus()};
+$('#tplF').onsubmit=e=>{e.preventDefault();const nom=$('#tplNom').value.trim();if(!nom)return;S.tpl=S.tpl||{};const ex=Object.values(S.tpl).find(t=>t.nom.toLowerCase()===nom.toLowerCase()),id=ex?.id||uid();
+ S.tpl[id]={id,nom,obj:D.obj||'',lines:clone(D.lines).map(l=>{delete l.inc;return l}),cond:D.cond||'',notes:D.notes||'',remise:num(D.remise),acompte:num(D.acompte),franchise:!!D.franchise,metre:clone(D.metre||{pieces:[],chute:10}),duree:D.duree||''};
+ persist();$('#ovTpl').classList.remove('on');toast(ex?'Modèle mis à jour : '+nom:'Modèle enregistré : '+nom)};
 
 /* ================= devis : éditeur ================= */
 let D=null;
@@ -284,16 +299,30 @@ $('#mtChute').oninput=e=>{D.metre.chute=num(e.target.value);mtTotals();persistD(
 function qtyFor(item){const t=mTot();if(!t.s)return 1;if(item.u==='m²')return r2(item.ch?t.s*(1+num(D.metre.chute)/100):t.s);if(item.u==='ml')return t.p;return 1}
 $('#mtApply').onclick=()=>{let n=0;for(const l of D.lines){if(l.u==='m²'||l.u==='ml'){l.q=qtyFor(l);n++}}renderLines('#linesD',D);renderTots('#totsD',D);persistD();toast(n?`${n} ligne(s) mise(s) à jour`:'Aucune ligne en m² ou ml à mettre à jour')};
 /* lignes (devis et factures) */
-function renderLines(host,X){
- $(host).innerHTML=X.lines.length?X.lines.map((l,i)=>`<div class="ln"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><textarea rows="2" data-i="${i}" data-f="d" aria-label="Désignation" class="grow">${esc(l.d)}</textarea><button class="x" data-del="${i}" aria-label="Supprimer la ligne">✕</button></div>
-  <div class="lg"><label>Qté<input data-i="${i}" data-f="q" value="${esc(fmtN(l.q))}"></label><label>Unité<input data-i="${i}" data-f="u" value="${esc(l.u)}" list="units" style="text-align:left"></label><label>Prix HT<input inputmode="decimal" data-i="${i}" data-f="p" value="${esc(fmtN(l.p))}"></label>${host==='#linesD'&&showM()?`<label>Coût HT<input inputmode="decimal" data-i="${i}" data-f="c" value="${esc(fmtN(l.c||0))}"></label>`:''}<label class="tvc"${X.franchise?' style="display:none"':''}>TVA<select data-i="${i}" data-f="t">${[20,10,5.5,0].map(v=>`<option value="${v}"${num(l.t)===v?' selected':''}>${fmtN(v)} %</option>`).join('')}</select></label></div>
-  <div class="lt"><span class="muted">Total HT</span><b class="num" data-lt="${i}">${eur(num(l.q)*num(l.p))}</b></div></div>`).join('')+'<datalist id="units"><option value="m²"><option value="ml"><option value="m³"><option value="u"><option value="h"><option value="jour"><option value="forfait"></datalist>'
-  :'<p class="empty" style="padding:14px 0">Ajoutez vos prestations : chape, ragréage, pose…</p>'}
+function secTotals(X){const out={};let cur=-1;(X.lines||[]).forEach((l,i)=>{if(l.k==='sec'){cur=i;out[i]=0}else if(cur>=0&&priced(l))out[cur]+=r2(num(l.q)*num(l.p))});return out}
+const lnTools=(i,n)=>`<span class="tools"><button class="x" data-mv="${i}:-1" aria-label="Monter"${i?'':' disabled'}>↑</button><button class="x" data-mv="${i}:1" aria-label="Descendre"${i<n-1?'':' disabled'}>↓</button><button class="x" data-dup="${i}" aria-label="Dupliquer">⧉</button><button class="x" data-del="${i}" aria-label="Supprimer">✕</button></span>`;
+function renderLines(host,X){const n=X.lines.length,st=secTotals(X),isD=host==='#linesD';
+ $(host).innerHTML=n?X.lines.map((l,i)=>{
+  if(l.k==='sec')return `<div class="ln sec"><div class="row" style="flex-wrap:nowrap"><input class="grow" data-i="${i}" data-f="d" value="${esc(l.d)}" placeholder="Titre de section (ex. Salle de bain)" aria-label="Titre de section">${lnTools(i,n)}</div><div class="lt"><span class="muted">Sous-total de la section</span><b class="num" data-st="${i}">${eur(st[i])}</b></div></div>`;
+  if(l.k==='txt')return `<div class="ln txt"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><textarea rows="2" class="grow" data-i="${i}" data-f="d" placeholder="Texte libre : précisions, préparation du support, conditions particulières…" aria-label="Texte libre">${esc(l.d)}</textarea>${lnTools(i,n)}</div></div>`;
+  return `<div class="ln${l.opt?' opt':''}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><textarea rows="2" data-i="${i}" data-f="d" aria-label="Désignation" class="grow">${esc(l.d)}</textarea>${lnTools(i,n)}</div>
+  <div class="lg"><label>Qté<input data-i="${i}" data-f="q" value="${esc(fmtN(l.q))}"></label><label>Unité<input data-i="${i}" data-f="u" value="${esc(l.u)}" list="units" style="text-align:left"></label><label>Prix HT<input inputmode="decimal" data-i="${i}" data-f="p" value="${esc(fmtN(l.p))}"></label>${isD&&showM()?`<label>Coût HT<input inputmode="decimal" data-i="${i}" data-f="c" value="${esc(fmtN(l.c||0))}"></label>`:''}<label class="tvc"${X.franchise?' style="display:none"':''}>TVA<select data-i="${i}" data-f="t">${[20,10,5.5,0].map(v=>`<option value="${v}"${num(l.t)===v?' selected':''}>${fmtN(v)} %</option>`).join('')}</select></label></div>
+  <div class="lt">${isD&&!l.ded?`<span class="row" style="gap:12px"><label class="chk sm"><input type="checkbox" data-i="${i}" data-f="opt"${l.opt?' checked':''}> Option</label>${l.opt?`<label class="chk sm"><input type="checkbox" data-i="${i}" data-f="inc"${l.inc?' checked':''}> Retenue</label>`:''}</span>`:'<span class="muted">Total HT</span>'}<b class="num" data-lt="${i}">${l.opt&&!l.inc?'option : ':''}${eur(num(l.q)*num(l.p))}</b></div></div>`}).join('')+'<datalist id="units"><option value="m²"><option value="ml"><option value="m³"><option value="u"><option value="h"><option value="jour"><option value="forfait"></datalist>'
+  :'<p class="empty" style="padding:14px 0">Ajoutez vos prestations : chape, ragréage, pose…<br>Organisez-les par pièce avec « + Section ».</p>'}
 function bindLines(host,get,totsHost){const el=$(host);
- el.addEventListener('input',e=>{const t=e.target,X=get();if(t.dataset.f==null)return;const l=X.lines[+t.dataset.i];l[t.dataset.f]=(t.dataset.f==='d'||t.dataset.f==='u')?t.value:num(t.value);
-  const o=el.querySelector(`[data-lt="${t.dataset.i}"]`);if(o)o.textContent=eur(num(l.q)*num(l.p));renderTots(totsHost,X);persist()});
- el.addEventListener('change',e=>{const t=e.target,X=get();if(t.dataset.f!=='q')return;const v=calcExpr(t.value);if(v!==t.value){t.value=v;X.lines[+t.dataset.i].q=num(v);renderLines(host,X);renderTots(totsHost,X);persist()}});
- el.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const X=get();X.lines.splice(+b.dataset.del,1);renderLines(host,X);renderTots(totsHost,X);persist()})}
+ const refresh=X=>{renderLines(host,X);renderTots(totsHost,X);persist()};
+ el.addEventListener('input',e=>{const t=e.target,X=get();if(t.dataset.f==null)return;const l=X.lines[+t.dataset.i];
+  if(t.type==='checkbox'){l[t.dataset.f]=t.checked;if(t.dataset.f==='opt'&&!t.checked)delete l.inc;refresh(X);return}
+  l[t.dataset.f]=(t.dataset.f==='d'||t.dataset.f==='u')?t.value:num(t.value);
+  const o=el.querySelector(`[data-lt="${t.dataset.i}"]`);if(o)o.textContent=(l.opt&&!l.inc?'option : ':'')+eur(num(l.q)*num(l.p));
+  const st=secTotals(X);for(const k in st){const e2=el.querySelector(`[data-st="${k}"]`);if(e2)e2.textContent=eur(st[k])}
+  renderTots(totsHost,X);persist()});
+ el.addEventListener('change',e=>{const t=e.target,X=get();if(t.dataset.f!=='q')return;const v=calcExpr(t.value);if(v!==t.value){t.value=v;X.lines[+t.dataset.i].q=num(v);refresh(X)}});
+ el.addEventListener('click',e=>{const X=get(),b=e.target.closest('[data-del],[data-mv],[data-dup]');if(!b)return;
+  if(b.dataset.del!=null)X.lines.splice(+b.dataset.del,1);
+  else if(b.dataset.dup!=null){const i=+b.dataset.dup;X.lines.splice(i+1,0,clone(X.lines[i]))}
+  else{const[i,d]=b.dataset.mv.split(':').map(Number),j=i+d;if(j<0||j>=X.lines.length)return;[X.lines[i],X.lines[j]]=[X.lines[j],X.lines[i]]}
+  refresh(X)})}
 bindLines('#linesD',()=>D,'#totsD');bindLines('#linesF',()=>F,'#totsF');
 function renderTots(host,X){const c=calc(X);let h=`<div><span>Total HT</span><span>${eur(c.ht)}</span></div>`;
  if(c.rem)h+=`<div><span>Remise ${fmtN(X.remise)} %</span><span>− ${eur(c.rem)}</span></div>`;
@@ -301,18 +330,21 @@ function renderTots(host,X){const c=calc(X);let h=`<div><span>Total HT</span><sp
  if(c.rem||c.ded)h+=`<div><span>Total HT net</span><span>${eur(c.base)}</span></div>`;
  if(!X.franchise)for(const k of Object.keys(c.tv).sort((a,b)=>a-b))h+=`<div><span>TVA ${fmtN(k)} %</span><span>${eur(c.tv[k])}</span></div>`;
  h+=`<div class="big"><span>${X.franchise?'Net à payer':'Total TTC'}</span><span>${eur(c.ttc)}</span></div>`;
+ if(c.opt)h+=`<div class="ac"><span>Options proposées non incluses</span><span>${eur(c.opt)} HT</span></div>`;
  if(X===D&&num(X.acompte))h+=`<div class="ac"><span>Acompte ${fmtN(X.acompte)} % à la signature</span><span>${eur(c.ac)}</span></div>`;
  if(X===F){const p=paid(X);if(p)h+=`<div class="ac"><span>Déjà réglé</span><span>${eur(p)}</span></div><div><b>Reste à payer</b><b>${eur(Math.max(0,c.ttc-p))}</b></div>`}
  $(host).innerHTML=h;if(X===D)renderMarge();$$(host==='#totsD'?'#linesD .tvc':'#linesF .tvc').forEach(e=>e.style.display=X.franchise?'none':'')}
 const CONT=['m³','m²','ml','m','t','kg','l','h'];
 const roundUp=(q,u)=>CONT.includes(String(u||'').trim().toLowerCase())?Math.ceil(q*100-1e-6)/100:Math.ceil(q-1e-6);
-function materials(X){const m={};for(const l of X.lines||[]){if(l.ded)continue;const comp=l.comp||S.cat.find(c=>c.d===l.d)?.comp;for(const x of comp||[]){if(!x.n)continue;const key=x.n+'|'+x.u,o=m[key]=m[key]||{n:x.n,u:x.u,q:0,pu:num(x.pu)};o.q+=num(l.q)*num(x.k)}}
+function materials(X){const m={};for(const l of X.lines||[]){if(l.ded||!priced(l))continue;const comp=l.comp||S.cat.find(c=>c.d===l.d)?.comp;for(const x of comp||[]){if(!x.n)continue;const key=x.n+'|'+x.u,o=m[key]=m[key]||{n:x.n,u:x.u,q:0,pu:num(x.pu)};o.q+=num(l.q)*num(x.k)}}
  return Object.values(m).filter(o=>o.q>0.0001).map(o=>({...o,qa:roundUp(o.q,o.u)}))}
 function renderMat(){const L=materials(D),card=$('#matCard');card.style.display=L.length?'':'none';if(!L.length)return;const tot=L.reduce((a,o)=>a+o.qa*o.pu,0);
  $('#matList').innerHTML=L.map(o=>`<div class="mat"><span>${esc(o.n)}</span><b>${esc(fmtN(o.qa))} ${esc(o.u)}</b>${o.pu?`<span class="b">${eur(o.pu)} / ${esc(o.u)}</span><span class="b" style="text-align:right">${eur(o.qa*o.pu)}</span>`:''}</div>`).join('')+(tot?`<div class="mat"><b>Achat estimé HT</b><b>${eur(tot)}</b></div>`:'')}
 $('#matShare').onclick=()=>{const L=materials(D),c=S.clients[D.clientId];shareText(`Matériaux – chantier ${c?.nom||''}${D.obj?' ('+D.obj+')':''}${D.chantier?'\nAdresse : '+D.chantier:''}\n`+L.map(o=>`- ${fmtN(o.qa)} ${o.u} : ${o.n}`).join('\n')+(S.me.nom?`\n\n${S.me.nom}${S.me.tel?' – '+S.me.tel:''}`:''))};
 function renderMarge(){renderMat();const el=$('#margeD');if(!showM()){el.innerHTML='';return}const g=marge(D);
  el.innerHTML=g.has?`<div class="mg${g.pct<20?' low':''}"><span>Marge (coût ${eur(g.cost)})</span><b>${eur(g.m)} · ${fmtN(g.pct)} %</b></div><p class="muted" style="margin:4px 0 0">Visible par vous seulement, jamais sur le PDF.</p>`:'<p class="muted" style="margin:8px 0 0">Indiquez le coût de vos prestations (dans les lignes ou dans Réglages) pour voir votre marge.</p>'}
+const addKind=k=>{D.lines.push({k,d:''});renderLines('#linesD',D);persistD();$$('#linesD [data-f="d"]').at(-1)?.focus()};
+$('#eSec').onclick=()=>addKind('sec');$('#eTxt').onclick=()=>addKind('txt');
 $('#eLine').onclick=()=>{D.lines.push({d:'',q:1,u:'m²',p:0,t:D.lines.at(-1)?.t??10});renderLines('#linesD',D);renderTots('#totsD',D);persistD();$$('#linesD [data-f="d"]').at(-1)?.focus()};
 $('#eCat').onclick=()=>{const t=mTot();$('#catHint').textContent=t.s?`Les quantités sont reprises du métré (${fmtN(t.s)} m², ${fmtN(t.p)} ml).`:'Touchez une prestation pour l\'ajouter.';
  $('#catList').innerHTML=S.cat.map((c,i)=>`<button class="cat" data-c="${i}"><span>${esc(c.d)}</span><span class="p">${eur(c.p)} / ${esc(c.u)}</span></button>`).join('')||'<p class="empty">Aucune prestation. Ajoutez-en dans Réglages.</p>';openOv('ovCat')};
@@ -360,24 +392,24 @@ async function makeFacture(type,sit){
  const Fn={id:uid(),no:'',type,date:today(),ech:type==='acompte'?0:30,devisId:D.id,clientId:D.clientId,client:{nom:cl.nom||'',tel:cl.tel||'',mail:cl.mail||'',adr:cl.adr||'',pro:!!cl.pro,siren:cl.siren||'',tva:cl.tva||''},obj:D.obj,chantier:D.chantier,remise:0,franchise:D.franchise,lines:[],paiements:[],notes:'',created:Date.now()};
  if(type==='acompte'){const pct=num(D.acompte)||30,ks=Object.keys(c.bb);for(const k of ks)Fn.lines.push({d:`Acompte de ${fmtN(pct)} % sur le devis n° ${D.no}${D.obj?' ('+D.obj+')':''}${ks.length>1?` – part à ${fmtN(k)} % de TVA`:''}`,q:1,u:'forfait',p:r2(c.bb[k]*pct/100),t:num(k)})}
  else if(type==='situation'){const prev=ex.filter(f=>f.type==='situation'),a=sitAmounts();Fn.sit={n:prev.length+1,pcts:sit.pcts,ratio:a.ratio};Fn.remise=D.remise;
-  D.lines.forEach((l,i)=>{const p=num(sit.pcts[i]);if(p>0)Fn.lines.push({d:`${l.d} – avancement ${fmtN(p)} %`,q:num(l.q)*p/100,u:l.u,p:l.p,t:l.t})});
+  D.lines.forEach((l,i)=>{if(l.k==='sec'){Fn.lines.push({k:'sec',d:l.d});return}if(!priced(l))return;const p=num(sit.pcts[i]);if(p>0)Fn.lines.push({d:`${l.d} – avancement ${fmtN(p)} %`,q:num(l.q)*p/100,u:l.u,p:l.p,t:l.t})});
   for(const A of prev)for(const[k,v]of Object.entries(bbOf(A,l=>!l.rs)))if(Math.abs(v)>0.004)Fn.lines.push({d:`Travaux déjà facturés – situation n° ${A.sit?.n||''} (facture n° ${A.no})`,q:1,u:'forfait',p:-r2(v),t:num(k),ded:true});
   const dr=a.ratio-a.prevRatio;if(dr>0)for(const A of ex.filter(f=>f.type==='acompte'))for(const[k,v]of Object.entries(calc(A).bb))if(Math.abs(v*dr)>0.004)Fn.lines.push({d:`Résorption de l'acompte (facture n° ${A.no}) au prorata de l'avancement : ${fmtN(dr*100)} %`,q:1,u:'forfait',p:-r2(v*dr),t:num(k),ded:true,rs:true})}
- else{Fn.lines=clone(D.lines);Fn.remise=D.remise;if(type==='solde')for(const A of ex.filter(f=>f.type==='acompte'||f.type==='situation'))for(const[k,v]of Object.entries(calc(A).bb))if(Math.abs(v)>0.004)Fn.lines.push({d:`Déduction ${A.type==='acompte'?'de l\'acompte':'de la situation n° '+(A.sit?.n||'')} – facture n° ${A.no}`,q:1,u:'forfait',p:-r2(v),t:num(k),ded:true})}
+ else{Fn.lines=clone(D.lines).filter(l=>!(l.opt&&!l.inc)).map(l=>{if(l.opt){l.d='Option retenue : '+l.d;delete l.opt;delete l.inc}return l});Fn.remise=D.remise;if(type==='solde')for(const A of ex.filter(f=>f.type==='acompte'||f.type==='situation'))for(const[k,v]of Object.entries(calc(A).bb))if(Math.abs(v)>0.004)Fn.lines.push({d:`Déduction ${A.type==='acompte'?'de l\'acompte':'de la situation n° '+(A.sit?.n||'')} – facture n° ${A.no}`,q:1,u:'forfait',p:-r2(v),t:num(k),ded:true})}
  let fno;try{fno=await allocFactNo()}catch(e){toast('Connexion internet nécessaire pour numéroter la facture (numérotation commune à vos appareils)');return}Fn.no=`F-${year()}-${String(fno).padStart(3,'0')}`;S.factures[Fn.id]=Fn;persist();openFact(Fn.id);toast(FTYPE[type]+' '+Fn.no+' créée')}
 let sitP=null;
 $('#fSi').onclick=()=>{if(!D.clientId){toast('Choisissez d\'abord le client du devis');return}if(!D.lines.length){toast('Le devis est vide');return}
  const prev=facturesOf(D.id).filter(f=>f.type==='situation'),last=prev.at(-1);sitP=D.lines.map((l,i)=>num(last?.sit?.pcts?.[i]));
  $('#sitT').textContent=`Situation n° ${prev.length+1}`;$('#sitPct').value='';renderSit();openOv('ovSit')};
-function sitAmounts(){const r=1-num(D.remise)/100,ex=facturesOf(D.id),sits=ex.filter(f=>f.type==='situation'),base=calc(D).base;let cum=0;D.lines.forEach((l,i)=>cum+=num(l.q)*num(l.p)*num(sitP[i])/100*r);
+function sitAmounts(){const r=1-num(D.remise)/100,ex=facturesOf(D.id),sits=ex.filter(f=>f.type==='situation'),base=calc(D).base;let cum=0;D.lines.forEach((l,i)=>{if(priced(l))cum+=num(l.q)*num(l.p)*num(sitP[i])/100*r});
  const prev=sits.reduce((s,f)=>s+sumO(bbOf(f,l=>!l.rs)),0),ratio=base?cum/base:0,prevRatio=num(sits.at(-1)?.sit?.ratio),ac=ex.filter(f=>f.type==='acompte').reduce((s,f)=>s+calc(f).base,0),rs=Math.max(0,ratio-prevRatio)*ac;
  return{cum:r2(cum),prev:r2(prev),ratio,prevRatio,rs:r2(rs),net:r2(cum-prev-rs)}}
 const sitLine=i=>{const l=D.lines[i],t=num(l.q)*num(l.p);return `${eur(t)} HT au devis · réalisé : ${eur(t*num(sitP[i])/100)}`};
-function renderSit(){$('#sitRows').innerHTML=D.lines.map((l,i)=>`<div class="sr"><span>${esc(l.d||'Ligne '+(i+1))}</span><label class="row" style="gap:4px;flex-wrap:nowrap"><input inputmode="decimal" data-s="${i}" value="${fmtN(sitP[i])}" aria-label="Avancement en %">%</label><span class="b" data-sb="${i}">${sitLine(i)}</span></div>`).join('');sitTot()}
+function renderSit(){$('#sitRows').innerHTML=D.lines.map((l,i)=>l.k==='sec'?`<p class="sr" style="font-weight:700;margin:0">${esc(l.d)}</p>`:!priced(l)?'':`<div class="sr"><span>${esc(l.d||'Ligne '+(i+1))}</span><label class="row" style="gap:4px;flex-wrap:nowrap"><input inputmode="decimal" data-s="${i}" value="${fmtN(sitP[i])}" aria-label="Avancement en %">%</label><span class="b" data-sb="${i}">${sitLine(i)}</span></div>`).join('');sitTot()}
 function sitTot(){const a=sitAmounts();$('#sitTot').innerHTML=`<div><span>Travaux réalisés, cumul HT</span><span>${eur(a.cum)}</span></div><div><span>Situations déjà facturées HT</span><span>- ${eur(a.prev)}</span></div>${a.rs?`<div><span>Résorption de l'acompte HT</span><span>- ${eur(a.rs)}</span></div>`:''}<div class="big"><span>Cette situation HT</span><span>${eur(a.net)}</span></div>`}
 $('#sitRows').addEventListener('input',e=>{const t=e.target;if(t.dataset.s==null)return;const i=+t.dataset.s;sitP[i]=Math.min(100,Math.max(0,num(t.value)));$(`[data-sb="${i}"]`).textContent=sitLine(i);sitTot()});
-$('#sitAll').onclick=()=>{sitP=sitP.map(()=>100);renderSit()};
-$('#sitSet').onclick=()=>{const v=Math.min(100,Math.max(0,num($('#sitPct').value)));sitP=sitP.map(()=>v);renderSit()};
+$('#sitAll').onclick=()=>{sitP=D.lines.map(l=>priced(l)?100:0);renderSit()};
+$('#sitSet').onclick=()=>{const v=Math.min(100,Math.max(0,num($('#sitPct').value)));sitP=D.lines.map(l=>priced(l)?v:0);renderSit()};
 $('#sitOk').onclick=()=>{const a=sitAmounts();if(a.cum-a.prev<=0.005){toast('Aucun nouvel avancement à facturer');return}$('#ovSit').classList.remove('on');makeFacture('situation',{pcts:sitP.slice()})};
 $('#fAc').onclick=()=>makeFacture('acompte');$('#fSo').onclick=()=>makeFacture('solde');$('#fTo').onclick=()=>makeFacture('totale');
 /* actions devis */
@@ -396,7 +428,7 @@ $('#eDel').onclick=async()=>{if(facturesOf(D.id).length){toast('Ce devis a des f
 /* ================= factures ================= */
 let filtF='tous',F=null;
 function renderFactList(){title('Factures');renderChart();const L=Object.values(S.factures).sort((a,b)=>b.no.localeCompare(a.no)),m=today().slice(0,7),y=String(year());
- let due=0,late=0,nl=0,pm=0,fy=0;for(const f of L){const t=calc(f).ttc,p=paid(f),s=fStat(f);if(s!=='payee')due+=t-p;if(s==='retard'){late+=t-p;nl++}if(f.date.startsWith(y))fy+=t;for(const x of f.paiements||[])if((x.date||'').startsWith(m))pm+=num(x.montant)}
+ let due=0,late=0,nl=0,pm=0,fy=0;for(const f of L){const t=calc(f).ttc,p=paid(f)+credited(f),s=fStat(f);if(s==='avoir'){if(f.date.startsWith(y))fy-=t;continue}if(s!=='payee')due+=t-p;if(s==='retard'){late+=t-p;nl++}if(f.date.startsWith(y))fy+=t;for(const x of f.paiements||[])if((x.date||'').startsWith(m))pm+=num(x.montant)}
  $('#stDue').textContent=eur(due);$('#stLate').textContent=eur(late);$('#stLateN').textContent=nl?`${nl} facture(s) en retard`:'aucun retard';$('#stLateBox').classList.toggle('alert',nl>0);$('#stPaid').textContent=eur(pm);$('#stYear').textContent=eur(fy);$('#stYearN').textContent=`facturé en ${y} (TTC)`;
  $('#chipsF').innerHTML=['tous',...Object.keys(FSTAT)].map(k=>`<button data-f="${k}" class="${filtF===k?'on':''}">${k==='tous'?'Toutes':FSTAT[k]} (${k==='tous'?L.length:L.filter(f=>fStat(f)===k).length})</button>`).join('');
  const q=$('#qF').value.trim().toLowerCase(),R=L.filter(f=>(filtF==='tous'||fStat(f)===filtF)&&(!q||[f.no,f.obj,f.client?.nom].join(' ').toLowerCase().includes(q)));
@@ -407,13 +439,14 @@ $('#chipsF').onclick=e=>{const b=e.target.closest('[data-f]');if(b){filtF=b.data
 $('#listF').onclick=e=>{const b=e.target.closest('[data-id]');if(b)openFact(b.dataset.id)};
 function renderChart(){const F=Object.values(S.factures),el=$('#chartF');if(!F.length){el.style.display='none';return}el.style.display='';
  const months=[];for(let i=5;i>=0;i--){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);months.push(iso(d).slice(0,7))}
- const fa=months.map(m=>F.filter(f=>f.date.startsWith(m)).reduce((s,f)=>s+calc(f).base,0)),en=months.map(m=>F.reduce((s,f)=>s+(f.paiements||[]).filter(p=>(p.date||'').startsWith(m)).reduce((a,p)=>a+num(p.montant),0),0)),mx=Math.max(1,...fa,...en);
+ const fa=months.map(m=>F.filter(f=>f.date.startsWith(m)).reduce((s,f)=>s+sgn(f)*calc(f).base,0)),en=months.map(m=>F.reduce((s,f)=>s+(f.paiements||[]).filter(p=>(p.date||'').startsWith(m)).reduce((a,p)=>a+num(p.montant),0),0)),mx=Math.max(1,...fa,...en);
  el.innerHTML=`<h3>6 derniers mois</h3><p class="muted" style="margin:0">Rouge : facturé HT · vert : encaissé</p><div class="bars">${months.map((m,i)=>`<div class="bar"><span>${esc(pD(m+'-01').toLocaleDateString('fr-FR',{month:'short'}))}</span><span><i style="width:${(fa[i]/mx*100).toFixed(1)}%"></i><i class="p" style="width:${(en[i]/mx*100).toFixed(1)}%"></i></span><span>${eur(fa[i])}</span></div>`).join('')}</div>`}
 function openFact(id){F=S.factures[id];if(!F)return;show('fact','push')}
 function renderFact(){if(!F||!S.factures[F.id]){show('factures');return}title(F.no);const s=fStat(F);
  $('#fNo').textContent=`${F.no} · ${FTYPE[F.type]}`;const st=$('#fStat');st.className='tag '+s;st.textContent=FSTAT[s];
  const c=F.client||{};$('#fCli').innerHTML=`<div class="cli"><b>${esc(c.nom)}</b><span class="muted">${esc(oneLine(c.adr))}</span></div>`;
- const dv=S.devis[F.devisId];$('#fRef').textContent=dv?`Devis n° ${dv.no}`:'';$('#fDevis').style.display=dv?'':'none';
+ const dv=S.devis[F.devisId],avs=Object.values(S.factures).filter(a=>a.type==='avoir'&&a.refId===F.id);$('#fRef').textContent=[dv&&`Devis n° ${dv.no}`,F.type==='avoir'&&`Avoir sur la facture n° ${F.ref}`,avs.length&&`Avoir(s) : ${avs.map(a=>a.no).join(', ')}`].filter(Boolean).join(' · ');$('#fDevis').style.display=dv?'':'none';
+ const isAv=F.type==='avoir';$('#fAv').style.display=isAv?'none':'';$('#fPay').closest('.card').style.display=isAv?'none':'';
  $$('#v-fact [data-x]').forEach(e=>e.value=F[e.dataset.x]??'');
  renderLines('#linesF',F);renderTots('#totsF',F);
  renderEinv();
@@ -429,11 +462,15 @@ $('#fPdf').onclick=()=>shareFile(factName(F),buildPdf('facture',F),'application/
 $('#fSave').onclick=()=>saveFile(factName(F),buildPdf('facture',F),'application/pdf');
 $('#fWa').onclick=()=>openUrl(waLink(F.client?.tel,factMsg(F)));
 $('#fDevis').onclick=()=>openDevis(F.devisId);
-$('#fDel').onclick=async()=>{const last=`F-${year()}-${String(S.seqF).padStart(3,'0')}`;
- if(F.no!==last){toast('Seule la dernière facture peut être supprimée : la numérotation doit rester continue. Corrigez-la plutôt.');return}
- if(!await ask(`Supprimer la facture ${F.no} ? Le numéro sera réutilisé pour la prochaine facture.`,'Supprimer'))return;
- if(user){try{await withTimeout(fdb.runTransaction(async tx=>{const ref=uref('meta').doc('counters'),d=await tx.get(ref);if((d.data()?.seqF||0)!==S.seqF)throw new Error('Une facture plus récente existe sur un autre appareil');tx.set(ref,{seqF:S.seqF-1},{merge:true})}),15000)}catch(e){toast(e.message==='délai dépassé'?'Connexion internet nécessaire':e.message);return}}
- delete S.factures[F.id];S.seqF--;persist();F=null;stack=[];show('factures');toast('Facture supprimée')};
+$('#fDel').onclick=async()=>{const av=F.type==='avoir',key=av?'seqA':'seqF',last=`${av?'AV':'F'}-${year()}-${String(S[key]||0).padStart(3,'0')}`;
+ if(F.no!==last){toast(`Seule ${av?'le dernier avoir':'la dernière facture'} peut être supprimé(e) : la numérotation doit rester continue. ${av?'':'Faites plutôt un avoir.'}`);return}
+ if(!av&&credited(F)){toast('Cette facture a un avoir : supprimez d\'abord l\'avoir.');return}
+ if(!await ask(`Supprimer ${F.no} ? Le numéro sera réutilisé pour le prochain document.`,'Supprimer'))return;
+ if(user){try{await withTimeout(fdb.runTransaction(async tx=>{const ref=uref('meta').doc('counters'),d=await tx.get(ref);if((d.data()?.[key]||0)!==S[key])throw new Error('Un document plus récent existe sur un autre appareil');tx.set(ref,{[key]:S[key]-1},{merge:true})}),15000)}catch(e){toast(e.message==='délai dépassé'?'Connexion internet nécessaire':e.message);return}}
+ delete S.factures[F.id];S[key]--;persist();F=null;stack=[];show('factures');toast('Document supprimé')};
+$('#fAv').onclick=async()=>{const o=F;if(!await ask(`Créer un avoir sur la facture ${o.no} ? Il reprend toutes ses lignes : modifiez-les ensuite si l'avoir n'est que partiel.`,'Créer l\'avoir'))return;
+ const A={id:uid(),no:'',type:'avoir',date:today(),ech:0,devisId:o.devisId,clientId:o.clientId,client:clone(o.client||{}),obj:`Avoir sur la facture n° ${o.no}${o.obj?' ('+o.obj+')':''}`,chantier:o.chantier,remise:o.remise,franchise:o.franchise,lines:clone(o.lines),paiements:[],notes:'',ref:o.no,refId:o.id,refDate:o.date,created:Date.now()};
+ let n;try{n=await allocFactNo('seqA')}catch(e){toast('Connexion internet nécessaire pour numéroter l\'avoir');return}A.no=`AV-${year()}-${String(n).padStart(3,'0')}`;S.factures[A.id]=A;persist();openFact(A.id);toast('Avoir '+A.no+' créé')};
 
 /* ================= facture électronique (EN 16931, syntaxe CII) ================= */
 const xe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[c]);
@@ -456,7 +493,7 @@ function einvChecks(X){const me=S.me,c=X.client||{},out=[];
  return out}
 function buildCII(X){const me=S.me,c=calc(X),fr=!!X.franchise,dv=S.devis[X.devisId],pd=paid(X),due=r2(c.ttc-pd),ech=addDays(X.date,X.ech);
  const cat=k=>fr?'E':num(k)>0?'S':'Z';
- const lines=(X.lines||[]).map((l,i)=>{const p=num(l.p),q=num(l.q)*(p<0?-1:1),t=r2(num(l.q)*p),k=fr?0:num(l.t);
+ const lines=(X.lines||[]).filter(priced).map((l,i)=>{const p=num(l.p),q=num(l.q)*(p<0?-1:1),t=r2(num(l.q)*p),k=fr?0:num(l.t);
   return `<ram:IncludedSupplyChainTradeLineItem><ram:AssociatedDocumentLineDocument><ram:LineID>${i+1}</ram:LineID></ram:AssociatedDocumentLineDocument><ram:SpecifiedTradeProduct><ram:Name>${xe(l.d||'Prestation')}</ram:Name></ram:SpecifiedTradeProduct><ram:SpecifiedLineTradeAgreement><ram:NetPriceProductTradePrice><ram:ChargeAmount>${Math.abs(p).toFixed(2)}</ram:ChargeAmount></ram:NetPriceProductTradePrice></ram:SpecifiedLineTradeAgreement><ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="${unitCode(l.u)}">${+q.toFixed(4)}</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery><ram:SpecifiedLineTradeSettlement><ram:ApplicableTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>${cat(k)}</ram:CategoryCode><ram:RateApplicablePercent>${k}</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>${t.toFixed(2)}</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation></ram:SpecifiedLineTradeSettlement></ram:IncludedSupplyChainTradeLineItem>`}).join('');
  const ks=Object.keys(c.R).sort((a,b)=>a-b),lineTot=r2(ks.reduce((a,k)=>a+c.R[k].ls,0));
  const taxes=ks.map(k=>`<ram:ApplicableTradeTax><ram:CalculatedAmount>${a2(c.R[k].tax)}</ram:CalculatedAmount><ram:TypeCode>VAT</ram:TypeCode>${fr?'<ram:ExemptionReason>TVA non applicable, art. 293 B du CGI</ram:ExemptionReason>':''}<ram:BasisAmount>${a2(c.R[k].base)}</ram:BasisAmount><ram:CategoryCode>${cat(k)}</ram:CategoryCode>${fr?'':'<ram:DueDateTypeCode>72</ram:DueDateTypeCode>'}<ram:RateApplicablePercent>${num(k)}</ram:RateApplicablePercent></ram:ApplicableTradeTax>`).join('');
@@ -468,8 +505,8 @@ function buildCII(X){const me=S.me,c=calc(X),fr=!!X.franchise,dv=S.devis[X.devis
  return `<?xml version="1.0" encoding="UTF-8"?>
 <rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100" xmlns:qdt="urn:un:unece:uncefact:data:standard:QualifiedDataType:100">
 <rsm:ExchangedDocumentContext><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext>
-<rsm:ExchangedDocument><ram:ID>${xe(X.no)}</ram:ID><ram:TypeCode>${X.type==='acompte'?386:380}</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">${d102(X.date)}</udt:DateTimeString></ram:IssueDateTime>${notes.map(([k,v])=>`<ram:IncludedNote><ram:Content>${xe(v)}</ram:Content><ram:SubjectCode>${k}</ram:SubjectCode></ram:IncludedNote>`).join('')}</rsm:ExchangedDocument>
-<rsm:SupplyChainTradeTransaction>${lines}<ram:ApplicableHeaderTradeAgreement>${xParty('SellerTradeParty',me)}${xParty('BuyerTradeParty',X.client||{})}${dv?`<ram:ContractReferencedDocument><ram:IssuerAssignedID>${xe(dv.no)}</ram:IssuerAssignedID></ram:ContractReferencedDocument>`:''}</ram:ApplicableHeaderTradeAgreement><ram:ApplicableHeaderTradeDelivery>${ship}</ram:ApplicableHeaderTradeDelivery><ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>${iban?`<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>58</ram:TypeCode><ram:PayeePartyCreditorFinancialAccount><ram:IBANID>${xe(iban)}</ram:IBANID></ram:PayeePartyCreditorFinancialAccount></ram:SpecifiedTradeSettlementPaymentMeans>`:''}${taxes}${allow}<ram:SpecifiedTradePaymentTerms><ram:Description>À régler avant le ${frDate(ech)}</ram:Description><ram:DueDateDateTime><udt:DateTimeString format="102">${d102(ech)}</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>${a2(lineTot)}</ram:LineTotalAmount>${c.rem?`<ram:AllowanceTotalAmount>${a2(c.rem)}</ram:AllowanceTotalAmount>`:''}<ram:TaxBasisTotalAmount>${a2(c.base)}</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID="EUR">${a2(c.tva)}</ram:TaxTotalAmount><ram:GrandTotalAmount>${a2(c.ttc)}</ram:GrandTotalAmount>${pd?`<ram:TotalPrepaidAmount>${a2(pd)}</ram:TotalPrepaidAmount>`:''}<ram:DuePayableAmount>${a2(due)}</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement></rsm:SupplyChainTradeTransaction>
+<rsm:ExchangedDocument><ram:ID>${xe(X.no)}</ram:ID><ram:TypeCode>${X.type==='avoir'?381:X.type==='acompte'?386:380}</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">${d102(X.date)}</udt:DateTimeString></ram:IssueDateTime>${notes.map(([k,v])=>`<ram:IncludedNote><ram:Content>${xe(v)}</ram:Content><ram:SubjectCode>${k}</ram:SubjectCode></ram:IncludedNote>`).join('')}</rsm:ExchangedDocument>
+<rsm:SupplyChainTradeTransaction>${lines}<ram:ApplicableHeaderTradeAgreement>${xParty('SellerTradeParty',me)}${xParty('BuyerTradeParty',X.client||{})}${dv?`<ram:ContractReferencedDocument><ram:IssuerAssignedID>${xe(dv.no)}</ram:IssuerAssignedID></ram:ContractReferencedDocument>`:''}</ram:ApplicableHeaderTradeAgreement><ram:ApplicableHeaderTradeDelivery>${ship}</ram:ApplicableHeaderTradeDelivery><ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>${iban?`<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>58</ram:TypeCode><ram:PayeePartyCreditorFinancialAccount><ram:IBANID>${xe(iban)}</ram:IBANID></ram:PayeePartyCreditorFinancialAccount></ram:SpecifiedTradeSettlementPaymentMeans>`:''}${taxes}${allow}<ram:SpecifiedTradePaymentTerms><ram:Description>À régler avant le ${frDate(ech)}</ram:Description><ram:DueDateDateTime><udt:DateTimeString format="102">${d102(ech)}</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>${a2(lineTot)}</ram:LineTotalAmount>${c.rem?`<ram:AllowanceTotalAmount>${a2(c.rem)}</ram:AllowanceTotalAmount>`:''}<ram:TaxBasisTotalAmount>${a2(c.base)}</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID="EUR">${a2(c.tva)}</ram:TaxTotalAmount><ram:GrandTotalAmount>${a2(c.ttc)}</ram:GrandTotalAmount>${pd?`<ram:TotalPrepaidAmount>${a2(pd)}</ram:TotalPrepaidAmount>`:''}<ram:DuePayableAmount>${a2(due)}</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation>${X.type==='avoir'&&X.ref?`<ram:InvoiceReferencedDocument><ram:IssuerAssignedID>${xe(X.ref)}</ram:IssuerAssignedID>${X.refDate?`<ram:FormattedIssueDateTime><qdt:DateTimeString format="102">${d102(X.refDate)}</qdt:DateTimeString></ram:FormattedIssueDateTime>`:''}</ram:InvoiceReferencedDocument>`:''}</ram:ApplicableHeaderTradeSettlement></rsm:SupplyChainTradeTransaction>
 </rsm:CrossIndustryInvoice>`}
 function renderEinv(){const ch=einvChecks(F),ko=ch.filter(x=>!x[0]);
  $('#fEinv').innerHTML=`<ul class="chkl">${ch.map(([ok,t])=>`<li class="${ok?'ok':'ko'}">${ok?'✓':'✗'} ${esc(t)}</li>`).join('')}</ul>${F.client?.pro?'':'<p class="muted" style="margin:6px 0 0">Client particulier : pas de facture électronique obligatoire. Votre plateforme agréée s\'occupera de la déclaration (e-reporting).</p>'}`;
@@ -485,10 +522,10 @@ function buildPdf(kind,X){
  if(me.logo){const rt=P.imgRatio(me.logo);let h=20,w=h/rt;if(w>55){w=55;h=w*rt}P.image(me.logo,M,y,w,h);y+=h+3}
  P.text(me.nom||'',M,y+5,{size:14,bold:true});y+=10;
  for(const l of[...String(me.adr||'').split('\n'),me.tel&&'Tél. '+me.tel,me.mail,me.siret&&'SIRET '+me.siret,me.tva&&'TVA intracom. '+me.tva].filter(Boolean)){P.text(l,M,y,{size:9,color:grey});y+=4.2}
- const T=kind==='devis'?'DEVIS':X.type==='acompte'?'FACTURE D\'ACOMPTE':X.type==='situation'?`SITUATION N° ${X.sit?.n||''}`:'FACTURE';
+ const T=kind==='devis'?'DEVIS':X.type==='avoir'?'AVOIR':X.type==='acompte'?'FACTURE D\'ACOMPTE':X.type==='situation'?`SITUATION N° ${X.sit?.n||''}`:'FACTURE';
  P.text(T,R,22,{size:T.length>8?17:24,bold:true,color:red,align:'right'});
  const dv=kind==='facture'?S.devis[X.devisId]:null;
- const meta=kind==='devis'?[['N°',X.no],['Date',frDate(X.date)],['Valable jusqu\'au',frDate(addDays(X.date,X.valid))]]:[['N°',X.no],['Date',frDate(X.date)],['Échéance',frDate(addDays(X.date,X.ech))],...(dv?[['Réf. devis',dv.no]]:[])];
+ const meta=X.type==='avoir'?[['N°',X.no],['Date',frDate(X.date)],['Facture d\'origine',X.ref||'']]:kind==='devis'?[['N°',X.no],['Date',frDate(X.date)],['Valable jusqu\'au',frDate(addDays(X.date,X.valid))]]:[['N°',X.no],['Date',frDate(X.date)],['Échéance',frDate(addDays(X.date,X.ech))],...(dv?[['Réf. devis',dv.no]]:[])];
  let ry=30;for(const[a,b]of meta){P.text(a+' : '+b,R,ry,{size:10,align:'right'});ry+=5}
  const cy=Math.max(y,ry)+4,bx=110,bw=R-bx,cls=[...String(cl.adr||'').split('\n').filter(Boolean),cl.tel&&'Tél. '+cl.tel,cl.mail,cl.siren&&'SIREN '+cl.siren,cl.tva&&'TVA '+cl.tva].filter(Boolean),ch=14+cls.length*4.5;
  P.rect(bx,cy,bw,ch,{stroke:[210,205,198]});P.text('CLIENT',bx+4,cy+5.5,{size:7.5,bold:true,color:grey});P.text(cl.nom||'',bx+4,cy+10.5,{size:10.5,bold:true});
@@ -501,10 +538,18 @@ function buildPdf(kind,X){
  const head=()=>{P.rect(M,y,R-M,7.5,{fill:[20,18,16]});const o={size:8.5,bold:true,color:[255,255,255]},hy=y+5;P.text('Désignation',Cc.d,hy,o);P.text('Qté',Cc.q,hy,{...o,align:'right'});P.text('Unité',Cc.u,hy,o);P.text('PU HT',Cc.pu,hy,{...o,align:'right'});if(!fr)P.text('TVA',Cc.tv,hy,{...o,align:'right'});P.text('Total HT',Cc.tot,hy,{...o,align:'right'});y+=7.5};
  const newPage=()=>{P.page();y=18};
  head();
- for(const l of X.lines){const ls=P.wrap(l.d||'',Cc.dw,9),h=ls.length*4.1+3.6;if(y+h>272){newPage();head()}
-  const by=y+4.8;ls.forEach((s,i)=>P.text(s,Cc.d,by+i*4.1,{size:9}));const o={size:9,align:'right'};
-  P.text(fmtN(l.q),Cc.q,by,o);P.text(l.u||'',Cc.u,by,{size:9});P.text(eur(num(l.p)),Cc.pu,by,o);if(!fr)P.text(fmtN(l.t)+' %',Cc.tv,by,o);P.text(eur(num(l.q)*num(l.p)),Cc.tot,by,o);
+ let sec=null,secT=0,secN=0;const soft=[244,242,238];
+ const subTot=()=>{if(sec!==null&&secN){if(y+7>272){newPage();head()}P.text(`Sous-total ${sec}`.slice(0,70),Cc.pu,y+4.8,{size:9,bold:true,align:'right'});P.text(eur(secT),Cc.tot,y+4.8,{size:9,bold:true,align:'right'});y+=7;P.line(M,y,R,y,{color:[200,195,187],w:.3})}sec=null;secT=0;secN=0};
+ for(const l of X.lines){
+  if(l.k==='sec'){subTot();if(y+16>272){newPage();head()}y+=1.5;P.rect(M,y,R-M,7,{fill:soft});P.text(l.d||'',Cc.d,y+4.9,{size:9.5,bold:true});y+=7;sec=l.d||'';continue}
+  if(l.k==='txt'){const ls=P.wrap(l.d||'',R-M-4,8.8);if(y+ls.length*4+3>272){newPage();head()}ls.forEach((t,i)=>P.text(t,Cc.d,y+4.6+i*4,{size:8.8,color:grey}));y+=ls.length*4+3;continue}
+  const oo=l.opt&&!l.inc,pre=l.opt?(l.inc?'Option retenue : ':'Option (non incluse) : '):'',col=oo?grey:[20,18,16];
+  const ls=P.wrap(pre+(l.d||''),Cc.dw,9),h=ls.length*4.1+3.6;if(y+h>272){newPage();head()}
+  const by=y+4.8;ls.forEach((t,i)=>P.text(t,Cc.d,by+i*4.1,{size:9,color:col}));const o={size:9,align:'right',color:col};
+  P.text(fmtN(l.q),Cc.q,by,o);P.text(l.u||'',Cc.u,by,{size:9,color:col});P.text(eur(num(l.p)),Cc.pu,by,o);if(!fr)P.text(fmtN(l.t)+' %',Cc.tv,by,o);P.text(oo?'('+eur(num(l.q)*num(l.p))+')':eur(num(l.q)*num(l.p)),Cc.tot,by,o);
+  if(priced(l)&&sec!==null){secT+=r2(num(l.q)*num(l.p));secN++}
   y+=h;P.line(M,y,R,y,{color:[220,215,207],w:.2})}
+ subTot();
  y+=7;const rows=[['Total HT',eur(c.ht)]];if(c.rem)rows.push([`Remise ${fmtN(X.remise)} %`,'- '+eur(c.rem)]);if(c.ded)rows.push(['Déjà facturé (HT)',eur(c.ded)]);if(c.rem||c.ded)rows.push(['Total HT net',eur(c.base)]);
  if(!fr)for(const k of Object.keys(c.tv).sort((a,b)=>a-b))rows.push([`TVA ${fmtN(k)} %`,eur(c.tv[k])]);
  if(y+rows.length*5.5+26>280)newPage();
@@ -513,15 +558,17 @@ function buildPdf(kind,X){
  if(kind==='devis'&&num(X.acompte)){P.text(`Acompte ${fmtN(X.acompte)} % à la signature`,tx,y,{size:9,color:grey});P.text(eur(c.ac),R,y,{size:9,color:grey,align:'right'});y+=5}
  if(kind==='facture'){const p=paid(X);if(p){P.text('Déjà réglé',tx,y,{size:9.5});P.text('- '+eur(p),R,y,{size:9.5,align:'right'});y+=5.5;P.text('Reste à payer',tx,y,{size:11,bold:true});P.text(eur(Math.max(0,c.ttc-p)),R,y,{size:11,bold:true,align:'right'});y+=6}}
  if(fr){P.text('TVA non applicable, art. 293 B du CGI',R,y,{size:8.5,color:grey,align:'right'});y+=5}
+ if(c.opt){P.text(`Options proposées, non incluses dans le total : ${eur(c.opt)} HT`,R,y,{size:8.5,color:grey,align:'right'});y+=5}
  y+=4;
  const block=(t,v)=>{if(!v)return;const ls=P.wrap(v,R-M,8.8);if(y+6+ls.length*4>282)newPage();P.text(t,M,y,{size:9,bold:true});y+=4.6;ls.forEach(s=>{P.text(s,M,y,{size:8.8,color:dark});y+=4});y+=2.5};
- if(kind==='devis'){block('Conditions de paiement',X.cond);block('Remarques',X.notes)}
+ if(kind==='devis'){const tr=[X.debut&&`Début des travaux prévu le ${frDate(X.debut)}`,X.duree&&`Durée estimée : ${X.duree}`].filter(Boolean).join(' · ');block('Travaux',tr);block('Conditions de paiement',X.cond);block('Remarques',X.notes);block('Mentions',me.mentDev);if(me.med&&!(S.clients[X.clientId]?.pro))block('Médiation de la consommation',`En cas de litige, le client consommateur peut recourir gratuitement au médiateur de la consommation : ${me.med}`)}
+ else if(X.type==='avoir'){block('Avoir',`Avoir sur la facture n° ${X.ref} du ${frDate(X.refDate)}. Ce montant vient en déduction de la facture ou est remboursé au client.`);block('Remarques',X.notes)}
  else{block('Règlement',`À régler avant le ${frDate(addDays(X.date,X.ech))}${me.iban?` par virement (IBAN ${me.iban}) ou par chèque`:''}.\nPas d'escompte pour paiement anticipé. En cas de retard de paiement, pénalités au taux de 3 fois le taux d'intérêt légal.${X.client?.pro?' Indemnité forfaitaire pour frais de recouvrement : 40 €.':''}`);block('Remarques',X.notes)}
  block('Assurance décennale',me.ass);
- if(kind==='devis'){if(y+40>282)newPage();const sx=108,sw=R-sx;P.rect(sx,y,sw,36,{stroke:[180,175,168],dash:true});
-  if(X.sign){P.text(`Bon pour accord – ${X.sign.nom||''}, le ${frDate(X.sign.date)}${X.sign.remote?' (signé en ligne)':''}`,sx+3,y+5,{size:8.5,color:grey});const rt=P.imgRatio(X.sign.img);let h=26,w=h/rt;if(w>sw-6){w=sw-6;h=w*rt}P.image(X.sign.img,sx+3,y+8,w,h)}
+ if(kind==='devis'){y-=1;if(y+33>285)newPage();const sx=108,sw=R-sx;P.rect(sx,y,sw,32,{stroke:[180,175,168],dash:true});
+  if(X.sign){P.text(`Bon pour accord – ${X.sign.nom||''}, le ${frDate(X.sign.date)}${X.sign.remote?' (signé en ligne)':''}`,sx+3,y+5,{size:8.5,color:grey});const rt=P.imgRatio(X.sign.img);let h=22,w=h/rt;if(w>sw-6){w=sw-6;h=w*rt}P.image(X.sign.img,sx+3,y+8,w,h)}
   else P.wrap('Bon pour accord : date et signature du client, précédées de la mention « Bon pour accord »',sw-6,8.5).forEach((s,i)=>P.text(s,sx+3,y+5+i*4,{size:8.5,color:grey}));
-  P.text('Pour l\'entreprise',M,y+5,{size:8.5,color:grey});y+=38}
+  P.text('Pour l\'entreprise',M,y+5,{size:8.5,color:grey});y+=34}
  const n=P.pages.length,foot=[me.nom,me.siret&&'SIRET '+me.siret,me.tva&&'TVA '+me.tva].filter(Boolean).join(' · ');
  P.pages.forEach((pg,i)=>{P.c=pg;if(foot)P.text(foot,W/2,289,{size:7.5,color:grey,align:'center'});if(n>1)P.text(`${i+1}/${n}`,R,289,{size:7.5,color:grey,align:'right'})});
  return P.bytes()}
@@ -640,7 +687,7 @@ function syncErrFb(e){console.warn(e);setSyncState('Problème de synchronisation
 const uref=p=>fdb.collection(`users/${user.uid}/${p}`);
 async function shLoad(){try{const x=IDB.db&&await IDB.get('kv','sh');SH=(x&&x.uid===user.uid)?x.map:{}}catch(e){SH={}}}
 let shT;function shSave(){clearTimeout(shT);shT=setTimeout(()=>{if(IDB.db&&user)IDB.put('kv','sh',{uid:user.uid,map:SH}).catch(()=>{})},600)}
-const cfgOf=()=>({me:S.me,cat:S.cat,seqD:S.seqD||0,catV:S.catV||2});
+const cfgOf=()=>({me:S.me,cat:S.cat,seqD:S.seqD||0,catV:S.catV||2,tpl:S.tpl||{}});
 function startSync(){stopSync();cfgReady=false;(async()=>{await shLoad();setSyncState('Synchronisation…');
  sUnsub.push(uref('meta').doc('config').onSnapshot(d=>{if(!d.metadata.hasPendingWrites&&applyRemoteCfg(d.exists?d.data():null)){persist(false,true);render()}cfgReady=true;scheduleSync(300)},syncErrFb));
  for(const col of SCOLS)sUnsub.push(uref(col).onSnapshot(q=>{let ch=0;for(const c of q.docChanges()){if(c.type==='removed'||c.doc.metadata.hasPendingWrites)continue;if(applyRemote(col,c.doc.id,c.doc.data()))ch++}
@@ -657,7 +704,7 @@ function applyRemoteCfg(r){const first=SH.cfg===undefined;
  if(!r)return false;
  if(first){const ln=!!S.me?.nom,rn=!!r.me?.nom;if(ln&&!rn)return false;if(ln&&rn&&(S.cfgUpd||0)>(r.upd||0))return false}
  else if(hOf(cfgOf())!==SH.cfg&&(S.cfgUpd||0)>=(r.upd||0))return false;
- S.me=r.me||{};S.cat=r.cat||[];S.seqD=Math.max(S.seqD||0,r.seqD||0);S.catV=r.catV||2;S.cfgUpd=r.upd||0;SH.cfg=hOf(cfgOf());return true}
+ S.me=r.me||{};S.cat=r.cat||[];S.seqD=Math.max(S.seqD||0,r.seqD||0);S.catV=r.catV||2;S.tpl=r.tpl||{};S.cfgUpd=r.upd||0;SH.cfg=hOf(cfgOf());return true}
 function scheduleSync(ms=2000){if(!user)return;clearTimeout(syncT);syncT=setTimeout(pushAll,ms)}
 async function pushAll(){if(!user||pushing)return;pushing=true;const done={};let changed=false;
  try{const ops=[];
@@ -671,10 +718,10 @@ async function pushAll(){if(!user||pushing)return;pushing=true;const done={};let
  catch(e){setSyncState(navigator.onLine===false?'Hors connexion : envoi dès le retour du réseau':'Envoi en attente ('+(e.code||e.message)+')');scheduleSync(30000)}
  finally{pushing=false}}
 window.addEventListener('online',()=>scheduleSync(500));
-async function allocFactNo(){if(!user){S.seqF++;return S.seqF}
+async function allocFactNo(key='seqF'){if(!user){S[key]=(S[key]||0)+1;return S[key]}
  const ref=uref('meta').doc('counters');
- const v=await withTimeout(fdb.runTransaction(async tx=>{const d=await tx.get(ref),n=Math.max(d.exists?(d.data().seqF||0):0,S.seqF||0)+1;tx.set(ref,{seqF:n},{merge:true});return n}),15000);
- S.seqF=v;return v}
+ const v=await withTimeout(fdb.runTransaction(async tx=>{const d=await tx.get(ref),n=Math.max(d.exists?(d.data()[key]||0):0,S[key]||0)+1;tx.set(ref,{[key]:n},{merge:true});return n}),15000);
+ S[key]=v;return v}
 function renderAcct(){const el=$('#acct');
  if(!user){el.innerHTML=`<p style="margin:0 0 6px">Avec un compte, vos clients, devis, factures et rendez-vous sont <b>sauvegardés en ligne</b> et disponibles <b>sur ordinateur</b>, et vos clients peuvent <b>signer vos devis à distance</b>. Les photos restent sur le téléphone.</p>
   <label class="f" for="acMail">E-mail</label><input id="acMail" type="email" autocomplete="username" value="${esc(S.acct||'')}"><label class="f" for="acPw">Mot de passe (6 caractères minimum)</label><input id="acPw" type="password" autocomplete="current-password">
@@ -703,8 +750,8 @@ async function sendRemoteSign(){
  const c=calc(D),cl=S.clients[D.clientId]||{},tok=D.remote?.status==='pending'?D.remote.token:randTok(),me=S.me;
  const snap={owner:user.uid,status:'pending',devisId:D.id,no:D.no,date:D.date,valid:num(D.valid),obj:D.obj||'',chantier:D.chantier||'',
   me:{nom:me.nom||'',adr:me.adr||'',tel:me.tel||'',mail:me.mail||'',siret:me.siret||'',tva:me.tva||'',ass:me.ass||'',logo:me.logo||''},client:{nom:cl.nom||'',adr:cl.adr||''},
-  lines:D.lines.map(l=>({d:l.d||'',q:num(l.q),u:l.u||'',p:num(l.p),t:num(l.t)})),franchise:!!D.franchise,remise:num(D.remise),acompte:num(D.acompte),
-  tots:{ht:c.ht,rem:c.rem,base:c.base,tv:c.tv,ttc:c.ttc,ac:c.ac},cond:D.cond||'',notes:D.notes||'',created:firebase.firestore.FieldValue.serverTimestamp()};
+  lines:D.lines.map(l=>({d:l.d||'',q:num(l.q),u:l.u||'',p:num(l.p),t:num(l.t),k:l.k||'',opt:!!l.opt,inc:!!l.inc})),franchise:!!D.franchise,remise:num(D.remise),acompte:num(D.acompte),
+  tots:{ht:c.ht,rem:c.rem,base:c.base,tv:c.tv,ttc:c.ttc,ac:c.ac,opt:c.opt},cond:D.cond||'',notes:D.notes||'',created:firebase.firestore.FieldValue.serverTimestamp()};
  try{toast('Création du lien…');await withTimeout(fdb.collection('sign').doc(tok).set(snap),15000)}catch(e){toast('Envoi impossible : vérifiez la connexion internet');return}
  D.remote={token:tok,at:today(),status:'pending'};if(D.statut==='brouillon'){D.statut='envoye';D.envoyeAt=today()}persistD();renderEdit();
  const msg=`Bonjour${cl.nom?' '+cl.nom:''},\nVoici mon devis n° ${D.no}${D.obj?' ('+D.obj+')':''} d'un montant de ${eur(c.ttc)} ${D.franchise?'net':'TTC'}.\nVous pouvez le consulter et le signer en ligne ici :\n${WEB_URL}signer.html#${tok}\nCordialement,${me.nom?'\n'+me.nom:''}${me.tel?' – '+me.tel:''}`;
