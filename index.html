@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#e7e4df">
+<title>Carrelage & Chapes</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header class="hd"><button id="back" class="ghost" aria-label="Retour">‹</button><h1 id="ttl">Agenda</h1></header>
+<main>
+<!-- AGENDA -->
+<section class="view on" id="v-agenda">
+  <div id="home"></div>
+  <div class="wk"><button id="wPrev" aria-label="Semaine précédente">‹</button><b id="wkLbl"></b><button id="wNext" aria-label="Semaine suivante">›</button><button id="wToday">Auj.</button></div>
+  <div id="days"></div>
+  <div class="legend"><span><i style="background:var(--brick)"></i>Chantier</span><span><i style="background:var(--visit)"></i>Visite / métré</span><span><i style="background:var(--paper);border:1px solid var(--line)"></i>Rendez-vous, autre</span></div>
+  <button class="go fab" id="fabEv">+ Ajouter</button>
+</section>
+
+<!-- DEVIS LIST -->
+<section class="view" id="v-devis">
+  <div class="stats"><div class="stat"><b id="stWait">0 €</b><span id="stWaitN">en attente</span></div><div class="stat"><b id="stOk">0 €</b><span>acceptés ce mois-ci</span></div></div>
+  <input id="qD" type="search" placeholder="Chercher un client, un n°, une adresse…">
+  <div class="chips" id="chipsD"></div>
+  <div id="listD"></div>
+  <button class="go fab" id="fabD">+ Nouveau devis</button>
+</section>
+
+<!-- DEVIS EDITOR -->
+<section class="view" id="v-edit">
+  <div class="row" style="margin-bottom:10px"><b id="eNo" class="grow" style="font-size:18px"></b><select id="eStat" style="width:auto"><option value="brouillon">Brouillon</option><option value="envoye">Envoyé</option><option value="accepte">Accepté</option><option value="refuse">Refusé</option></select></div>
+  <div class="card"><h3>Client <button class="ghost" id="eCliCh">Changer</button></h3><div id="eCli"></div>
+    <label class="f" for="d_chantier">Adresse du chantier (si différente)</label><input id="d_chantier" data-d="chantier">
+  </div>
+  <div class="card"><h3>Devis</h3>
+    <label class="f" for="d_obj">Objet</label><input id="d_obj" data-d="obj" placeholder="Ex. Chape liquide + carrelage séjour 45 m²">
+    <div class="g2"><div><label class="f" for="d_date">Date</label><input type="date" id="d_date" data-d="date"></div><div><label class="f" for="d_valid">Validité (jours)</label><input type="number" min="1" id="d_valid" data-d="valid"></div></div>
+  </div>
+  <div class="card"><h3>Métré</h3><p class="muted" style="margin:0 0 6px">Mesures en mètres. La surface et le périmètre remplissent les quantités en m² et en ml.</p>
+    <div id="mtRows"></div>
+    <div class="row"><button id="mtAdd">+ Pièce</button><label class="row" style="gap:6px">Chutes<input type="number" id="mtChute" min="0" max="50" step="1" style="width:70px;text-align:right"> %</label></div>
+    <div class="mtot" id="mtTot"></div>
+    <button id="mtApply" class="wide" style="width:100%">Appliquer le métré aux lignes du devis</button>
+  </div>
+  <div class="card"><h3>Prestations</h3><p class="muted" style="margin:0">Dans Qté, vous pouvez taper un calcul : 5,2*4,1 ou 12+8,5.</p>
+    <div id="linesD"></div>
+    <div class="row" style="margin-top:8px"><button class="go" id="eCat">+ Mes prestations</button><button id="eLine">+ Ligne libre</button></div>
+  </div>
+  <div class="card" id="matCard"><h3>Matériaux à prévoir</h3><p class="muted" style="margin:0 0 6px">Calculé d'après la composition de vos prestations, arrondi à l'unité d'achat.</p><div id="matList"></div><button id="matShare" style="width:100%;margin-top:8px">Envoyer la liste (fournisseur, collègue…)</button></div>
+  <div class="card"><h3>Totaux</h3>
+    <div class="g2"><div><label class="f" for="d_remise">Remise %</label><input type="number" min="0" max="100" step="0.5" id="d_remise" data-d="remise"></div><div><label class="f" for="d_acompte">Acompte %</label><input type="number" min="0" max="100" step="5" id="d_acompte" data-d="acompte"></div></div>
+    <label class="chk"><input type="checkbox" id="d_franchise" data-d="franchise"> Pas de TVA (franchise en base, auto-entrepreneur)</label>
+    <div class="tots" id="totsD" style="margin-top:10px"></div>
+    <div id="margeD"></div>
+  </div>
+  <div class="card"><h3>Conditions</h3>
+    <label class="f" for="d_cond">Conditions de paiement</label><textarea id="d_cond" data-d="cond" rows="2"></textarea>
+    <label class="f" for="d_notes">Remarques (délais, support, temps de séchage…)</label><textarea id="d_notes" data-d="notes" rows="3"></textarea>
+  </div>
+  <div class="card"><h3>Photos du chantier <button id="ePhAdd">+ Photo</button></h3><div class="ph" id="ePh"></div><p class="muted" id="ePhE" style="margin:6px 0 0">Prenez des photos avant, pendant et après les travaux.</p></div>
+  <div class="card"><h3>Signature du client</h3><div id="eSig"></div></div>
+  <div class="card"><h3>Facturation</h3><div id="eFact"></div>
+    <div class="acts" style="margin:10px 0 0"><button id="fAc">Facture d'acompte</button><button id="fSo">Facture de solde</button><button id="fSi" class="wide">Situation de travaux (avancement)</button><button id="fTo" class="wide">Facture du montant total</button></div>
+  </div>
+  <div class="acts">
+    <button class="go wide" id="ePdf">Envoyer le devis (PDF)</button>
+    <button id="eSave">Enregistrer le PDF</button>
+    <button id="eWa">Message WhatsApp</button>
+    <button id="ePlan">Planifier le chantier</button>
+    <button id="eDup">Dupliquer</button>
+    <button id="eDel" class="danger wide">Supprimer le devis</button>
+  </div>
+</section>
+
+<!-- FACTURES LIST -->
+<section class="view" id="v-factures">
+  <div class="stats"><div class="stat"><b id="stDue">0 €</b><span id="stDueN">à encaisser</span></div><div class="stat" id="stLateBox"><b id="stLate">0 €</b><span id="stLateN">en retard</span></div><div class="stat"><b id="stPaid">0 €</b><span>encaissé ce mois-ci</span></div><div class="stat"><b id="stYear">0 €</b><span id="stYearN">facturé cette année</span></div></div>
+  <div class="card" id="chartF"></div>
+  <input id="qF" type="search" placeholder="Chercher un client, un n°…">
+  <div class="chips" id="chipsF"></div>
+  <div id="listF"></div>
+  <p class="muted">Pour créer une facture, ouvrez un devis et utilisez la carte « Facturation ».</p>
+</section>
+
+<!-- FACTURE EDITOR -->
+<section class="view" id="v-fact">
+  <div class="row" style="margin-bottom:10px"><b id="fNo" class="grow" style="font-size:18px"></b><span class="tag" id="fStat"></span></div>
+  <div class="card"><h3>Client</h3><div id="fCli"></div><p class="muted" id="fRef" style="margin:6px 0 0"></p></div>
+  <div class="card"><h3>Facture</h3>
+    <label class="f" for="f_obj">Objet</label><input id="f_obj" data-x="obj">
+    <div class="g2"><div><label class="f" for="f_date">Date</label><input type="date" id="f_date" data-x="date"></div><div><label class="f" for="f_ech">Paiement sous (jours)</label><input type="number" min="0" id="f_ech" data-x="ech"></div></div>
+  </div>
+  <div class="card"><h3>Lignes</h3><div id="linesF"></div><button id="fLine" style="margin-top:8px">+ Ligne</button></div>
+  <div class="card"><h3>Totaux</h3><div class="tots" id="totsF"></div></div>
+  <div class="card"><h3>Paiements reçus <button class="go" id="fPay">+ Encaisser</button></h3><div id="fPays"></div></div>
+  <div class="card"><h3>Facture électronique</h3><p class="muted" style="margin:0 0 6px">Pour les clients professionnels : fichier officiel au format européen EN 16931 (CII), à déposer sur votre plateforme agréée.</p><div id="fEinv"></div>
+    <div class="acts" style="margin:8px 0 0"><button class="go" id="fXml">Créer le fichier électronique</button><button id="fCliUp">Reprendre la fiche client</button></div></div>
+  <div class="card"><h3>Remarques</h3><textarea id="f_notes" data-x="notes" rows="2"></textarea></div>
+  <div class="acts">
+    <button class="go wide" id="fPdf">Envoyer la facture (PDF)</button>
+    <button id="fSave">Enregistrer le PDF</button>
+    <button id="fWa">Message WhatsApp</button>
+    <button id="fDevis" class="wide">Voir le devis</button>
+    <button id="fDel" class="danger wide">Supprimer la facture</button>
+  </div>
+</section>
+
+<!-- CLIENTS -->
+<section class="view" id="v-clients">
+  <input id="qC" type="search" placeholder="Chercher un client…">
+  <div id="listC" style="margin-top:10px"></div>
+  <button class="go fab" id="fabC">+ Nouveau client</button>
+</section>
+<section class="view" id="v-client">
+  <div class="card"><h3><span id="cNom"></span><button class="ghost" id="cEdit">Modifier</button></h3><div id="cInfo" class="muted"></div>
+    <div class="acts" style="margin:10px 0 0"><a class="btn" id="cCall">Appeler</a><a class="btn" id="cWa" target="_blank" rel="noopener">WhatsApp</a><a class="btn" id="cMap" target="_blank" rel="noopener">Itinéraire</a><button id="cRdv">Rendez-vous</button><button class="go wide" id="cDevis">Nouveau devis</button></div>
+  </div>
+  <div class="card"><h3>Devis</h3><div id="cDv" class="links"></div></div>
+  <div class="card"><h3>Factures</h3><div id="cFa" class="links"></div></div>
+  <div class="card"><h3>Rendez-vous</h3><div id="cEv" class="links"></div></div>
+  <div class="card"><h3>Photos</h3><div class="ph" id="cPh"></div></div>
+  <button id="cDel" class="danger" style="width:100%">Supprimer ce client</button>
+</section>
+
+<!-- REGLAGES -->
+<section class="view" id="v-reg">
+  <div class="card"><h3>Mon entreprise</h3><p class="muted" style="margin:0">Ces informations apparaissent sur chaque devis et chaque facture.</p>
+    <label class="f" for="m_nom">Nom de l'entreprise</label><input id="m_nom" data-m="nom">
+    <label class="f" for="m_adr">Adresse</label><textarea id="m_adr" data-m="adr" rows="2"></textarea>
+    <div class="g2"><div><label class="f" for="m_tel">Téléphone</label><input id="m_tel" data-m="tel" type="tel"></div><div><label class="f" for="m_mail">E-mail</label><input id="m_mail" data-m="mail" type="email"></div></div>
+    <div class="g2"><div><label class="f" for="m_siret">SIRET</label><input id="m_siret" data-m="siret"></div><div><label class="f" for="m_tva">N° TVA intracom.</label><input id="m_tva" data-m="tva"></div></div>
+    <label class="f" for="m_ass">Assurance décennale (assureur, n° de contrat, zone couverte)</label><input id="m_ass" data-m="ass" placeholder="Mention obligatoire sur les devis et factures du bâtiment">
+    <label class="f" for="m_tauxMO">Coût horaire de la main-d'œuvre (€ HT / heure, charges comprises)</label><input id="m_tauxMO" data-m="tauxMO" inputmode="decimal" placeholder="Ex. 38">
+    <label class="f" for="m_iban">IBAN (affiché sur les factures)</label><input id="m_iban" data-m="iban">
+    <label class="f" for="m_logo">Logo (facultatif)</label><div class="row"><button id="logoBtn">Choisir une image</button><button id="logoDel" class="ghost">Retirer</button><img id="logoImg" alt="" style="max-height:44px;max-width:120px"></div>
+  </div>
+  <div class="card"><h3>Mes prestations et prix</h3><p class="muted" style="margin:0 0 8px">« Vente » = prix HT facturé au client, « Coût » = ce que la prestation vous coûte (matériaux + main-d'œuvre), pour calculer la marge. Prix de vente indicatifs pré-remplis : mettez vos tarifs. TVA 10 % pour la rénovation d'un logement de plus de 2 ans, 20 % pour le neuf et les locaux professionnels.</p>
+    <label class="chk" style="margin:0 0 10px"><input type="checkbox" id="m_marge"> Afficher le coût et la marge dans les devis</label>
+    <div id="catEd"></div><button id="catAdd">+ Ajouter une prestation</button>
+  </div>
+  <div class="card"><h3>Compte en ligne</h3><div id="acct"></div></div>
+  <div class="card"><h3>Tarifs fournisseurs</h3><p class="muted" style="margin:0 0 8px">Importez le tarif pro envoyé par votre fournisseur (fichier Excel .xlsx ou .csv). Vous pourrez ensuite choisir vos matériaux et leurs prix dans la composition de vos prestations, et vos prix se mettront à jour à chaque nouvel import.</p>
+    <div id="libInfo"></div><div class="acts" style="margin:8px 0 0"><button class="go" id="libImp">Importer un tarif</button><button id="libSearch">Parcourir</button></div></div>
+  <div class="card"><h3>Sauvegarde</h3><p class="muted" style="margin:0 0 8px">Vos données sont dans le téléphone. Faites une sauvegarde régulièrement (par exemple chaque semaine) et envoyez-la-vous par e-mail ou sur Google Drive.</p>
+    <div id="autoBk" style="margin-bottom:10px"></div>
+    <div class="acts" style="margin:0"><button class="go" id="bkOut">Faire une sauvegarde</button><button id="bkIn">Restaurer</button></div><p class="muted" id="bkInfo"></p>
+  </div>
+  <p class="muted" style="text-align:center">Carrelage & Chapes · version <span id="ver"></span></p>
+</section>
+</main>
+
+<nav class="tabs">
+  <button data-v="agenda" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Accueil</button>
+  <button data-v="devis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>Devis</button>
+  <button data-v="factures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Factures</button>
+  <button data-v="clients"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.8 3 2.5 3.5 5.2"/></svg>Clients</button>
+  <button data-v="reg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Réglages</button>
+</nav>
+
+<!-- event sheet -->
+<div class="ov" id="ovEv"><form class="sh" id="evF">
+  <h2><span id="evT">Nouveau</span><button type="button" class="ghost" data-close>Fermer</button></h2>
+  <div class="seg" id="evType"><button type="button" data-t="chantier">Chantier</button><button type="button" data-t="visite">Visite / métré</button><button type="button" data-t="rdv">Rendez-vous</button><button type="button" data-t="autre">Autre</button></div>
+  <label class="f" for="e_titre">Titre</label><input id="e_titre" placeholder="Ex. Chape liquide RDC">
+  <div class="g2"><div><label class="f" for="e_date">Date</label><input type="date" id="e_date" required></div><div><label class="f" for="e_dateFin">Jusqu'au (plusieurs jours)</label><input type="date" id="e_dateFin"></div></div>
+  <div class="g2"><div><label class="f" for="e_h1">Début</label><input type="time" id="e_h1"></div><div><label class="f" for="e_h2">Fin</label><input type="time" id="e_h2"></div></div>
+  <label class="f" for="e_cli">Client</label><select id="e_cli"></select>
+  <label class="f" for="e_adr">Adresse</label><input id="e_adr">
+  <label class="f" for="e_dv">Devis lié</label><select id="e_dv"></select>
+  <label class="f" for="e_notes">Notes</label><textarea id="e_notes" rows="2" placeholder="Accès, code portail, matériel à prévoir…"></textarea>
+  <div class="row" style="margin-top:14px"><button class="go grow" type="submit">Enregistrer</button><a class="btn" id="evMap" target="_blank" rel="noopener">Itinéraire</a><a class="btn" id="evWa" target="_blank" rel="noopener">Confirmer par WhatsApp</a><button type="button" id="evDel" class="danger">Supprimer</button></div>
+</form></div>
+<!-- catalogue -->
+<div class="ov" id="ovCat"><div class="sh"><h2>Mes prestations<button type="button" class="ghost" data-close>Terminé</button></h2><p class="muted" style="margin:0 0 8px" id="catHint">Touchez une prestation pour l'ajouter.</p><div id="catList"></div></div></div>
+<!-- client picker -->
+<div class="ov" id="ovPick"><div class="sh"><h2>Choisir le client<button type="button" class="ghost" data-close>Fermer</button></h2>
+  <button class="go" id="pickNew" style="width:100%;margin-bottom:8px">+ Nouveau client</button>
+  <input id="qPick" type="search" placeholder="Chercher…"><div id="pickList" style="margin-top:8px"></div></div></div>
+<!-- client form -->
+<div class="ov" id="ovCli"><form class="sh" id="cliF"><h2><span id="cliT">Nouveau client</span><button type="button" class="ghost" data-close>Fermer</button></h2>
+  <label class="f" for="k_nom">Nom</label><input id="k_nom" required placeholder="Ex. Mme Claire Dubois">
+  <div class="g2"><div><label class="f" for="k_tel">Téléphone</label><input id="k_tel" type="tel"></div><div><label class="f" for="k_mail">E-mail</label><input id="k_mail" type="email"></div></div>
+  <label class="f" for="k_adr">Adresse</label><textarea id="k_adr" rows="2"></textarea>
+  <label class="chk"><input type="checkbox" id="k_pro"> Client professionnel (entreprise)</label>
+  <div class="g2"><div><label class="f" for="k_siren">SIREN (client pro)</label><input id="k_siren" inputmode="numeric" placeholder="9 chiffres"></div><div><label class="f" for="k_tva">N° TVA intracom.</label><input id="k_tva"></div></div>
+  <label class="f" for="k_notes">Notes</label><textarea id="k_notes" rows="2"></textarea>
+  <button class="go" type="submit" style="width:100%;margin-top:12px">Enregistrer</button>
+</form></div>
+<!-- signature -->
+<div class="ov" id="ovSign"><div class="sh"><h2>Bon pour accord<button type="button" class="ghost" data-close>Annuler</button></h2>
+  <p class="muted" style="margin:0 0 8px" id="sigTxt"></p>
+  <label class="f" for="sigNom">Nom du signataire</label><input id="sigNom">
+  <label class="f">Signature (avec le doigt)</label><canvas id="sigCv"></canvas>
+  <div class="row" style="margin-top:10px"><button id="sigClr">Effacer</button><button class="go grow" id="sigOk">Valider la signature</button></div></div></div>
+<!-- photo viewer -->
+<div class="ov" id="ovPh"><div class="sh"><h2><span id="phT">Photo</span><button type="button" class="ghost" data-close>Fermer</button></h2>
+  <img id="phBig" alt="">
+  <div class="seg s3" id="phTag" style="margin-top:8px"><button data-t="avant">Avant</button><button data-t="pendant">Pendant</button><button data-t="apres">Après</button></div>
+  <label class="f" for="phNote">Note</label><input id="phNote">
+  <div class="row" style="margin-top:10px"><button id="phShare" class="grow">Partager</button><button id="phDel" class="danger">Supprimer</button></div></div></div>
+<!-- paiement -->
+<div class="ov" id="ovPay"><form class="sh" id="payF"><h2>Encaisser un paiement<button type="button" class="ghost" data-close>Fermer</button></h2>
+  <div class="g2"><div><label class="f" for="p_mt">Montant (€)</label><input id="p_mt" inputmode="decimal" required></div><div><label class="f" for="p_date">Date</label><input type="date" id="p_date" required></div></div>
+  <label class="f" for="p_mode">Mode</label><select id="p_mode"><option>Virement</option><option>Chèque</option><option>Espèces</option><option>Carte</option></select>
+  <button class="go" type="submit" style="width:100%;margin-top:12px">Enregistrer le paiement</button></form></div>
+<!-- situation -->
+<div class="ov" id="ovSit"><div class="sh"><h2><span id="sitT">Situation de travaux</span><button type="button" class="ghost" data-close>Fermer</button></h2>
+  <p class="muted" style="margin:0 0 8px">Indiquez l'avancement total atteint pour chaque ligne (en % cumulé depuis le début du chantier). Les situations déjà facturées seront déduites.</p>
+  <div class="row" style="margin-bottom:8px"><button id="sitAll">Tout à 100 %</button><input id="sitPct" type="number" min="0" max="100" style="width:90px;text-align:right" placeholder="%"><button id="sitSet">Appliquer à tout</button></div>
+  <div id="sitRows"></div><div class="tots" id="sitTot" style="margin:10px 0"></div>
+  <button class="go" id="sitOk" style="width:100%">Créer la facture de situation</button></div></div>
+<!-- composition d'un ouvrage -->
+<div class="ov" id="ovComp"><div class="sh"><h2><span id="compT">Composition</span><button type="button" class="ghost" data-close>Terminé</button></h2>
+  <p class="muted" style="margin:0 0 6px">Quantités pour 1 <b id="compU"></b> d'ouvrage. Les consommations pré-remplies sont indicatives : vérifiez-les sur les fiches techniques de vos produits et indiquez vos prix d'achat.</p>
+  <label class="f" for="compH">Temps de main-d'œuvre (heures par <span class="compU2"></span>)</label><input id="compH" inputmode="decimal">
+  <div id="compRows" style="margin-top:8px"></div><button id="compAdd">+ Matériau</button>
+  <div class="mg" id="compTot"></div></div></div>
+<!-- import tarif -->
+<div class="ov" id="ovImp"><div class="sh"><h2>Importer un tarif<button type="button" class="ghost" data-close>Annuler</button></h2>
+  <p class="muted" style="margin:0 0 6px" id="impInfo"></p>
+  <label class="f" for="impF">Nom du fournisseur</label><input id="impF" placeholder="Ex. Point.P Lyon 7">
+  <div class="g2"><div><label class="f" for="impN">Colonne désignation</label><select id="impN"></select></div><div><label class="f" for="impP">Colonne prix d'achat HT</label><select id="impP"></select></div></div>
+  <div class="g2"><div><label class="f" for="impR">Colonne référence</label><select id="impR"></select></div><div><label class="f" for="impU">Colonne unité</label><select id="impU"></select></div></div>
+  <label class="f">Aperçu</label><div id="impPrev"></div>
+  <button class="go" id="impOk" style="width:100%;margin-top:10px">Importer</button></div></div>
+<!-- recherche dans les tarifs -->
+<div class="ov" id="ovLib"><div class="sh"><h2>Mes tarifs fournisseurs<button type="button" class="ghost" data-close>Fermer</button></h2>
+  <input id="qLib" type="search" placeholder="Chercher : colle c2, joint gris, ragréage…"><p class="muted" id="libHint" style="margin:6px 0"></p><div id="libList"></div></div></div>
+<!-- confirm -->
+<div class="ov" id="ovAsk"><div class="sh"><h2 id="askT">Confirmer</h2><p id="askM"></p><div class="row"><button id="askNo" class="grow">Annuler</button><button id="askOk" class="go grow">Confirmer</button></div></div></div>
+<input type="file" id="filePh" accept="image/*" multiple hidden>
+<input type="file" id="fileLogo" accept="image/*" hidden>
+<input type="file" id="fileLib" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,*/*" hidden>
+<input type="file" id="fileBk" accept=".json,application/json,*/*" hidden>
+<div class="toast" id="toast"></div>
+<script src="pdf.js"></script>
+<script src="app.js"></script>
+</body></html>

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Signature du devis</title>
+<style>
+/* VOICE: sobre et rassurant, un document à signer
+IDEA: la feuille de devis posée sur la table, avec la case « Bon pour accord » en bas
+PICTURE: le devis lui-même, lisible, puis le cadre de signature
+COLOUR and TYPE: pierre, noir, brique pour l'action ; police système
+LAYOUT: une colonne, 760px max, le cadre de signature en fin de document */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--paper:light-dark(#fff,#221f1c);--ink:light-dark(#141210,#ede9e3);--mute:light-dark(#6b655e,#a69f96);--line:light-dark(#d6d1c8,#3b3631);--soft:light-dark(#f4f2ee,#2a2622);--brick:#c8371e;--brickInk:light-dark(#b02f18,#ff8a70);--green:light-dark(#2e6b47,#7fcf9f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:clamp(12px,3vw,32px)}
+.sheet{background:var(--paper);border-radius:6px;box-shadow:0 18px 40px -24px rgb(0 0 0/.4);padding:clamp(18px,4vw,44px)}
+.top{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between}
+.me b{font-size:20px;display:block}.me img{max-height:56px;max-width:180px;display:block;margin-bottom:6px}
+.small{font-size:14px;color:var(--mute);white-space:pre-line}
+h1{font-size:clamp(30px,6vw,40px);line-height:1.05;margin:0;color:var(--brickInk);text-align:right}
+.meta{text-align:right;font-size:15px}
+.cli{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:18px 0 0 auto;max-width:340px}
+.cli .l{font-size:12px;color:var(--mute);font-weight:700}
+.obj{margin:20px 0 10px;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:13px;color:var(--mute);font-weight:500;text-align:left;border-bottom:2px solid var(--ink);padding:6px}
+td{border-bottom:1px solid var(--line);padding:8px 6px;vertical-align:top}
+.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tots{margin:16px 0 0 auto;max-width:340px;font-variant-numeric:tabular-nums}
+.tots div{display:flex;justify-content:space-between;gap:10px;padding:4px 0}
+.tots .big{border-top:2px solid var(--ink);margin-top:6px;padding-top:8px;font-size:22px;font-weight:700}
+.tots .ac{color:var(--mute);font-size:14px}
+.blk{margin-top:16px;font-size:14px}.blk b{display:block}
+.signbox{margin-top:24px;border-top:1px solid var(--line);padding-top:20px}
+.signbox h2{font-size:22px;margin:0 0 8px}
+label.f{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input[type=text]{font:inherit;font-size:16px;width:100%;min-height:46px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+canvas{width:100%;height:220px;background:#fff;border:1px solid var(--line);border-radius:8px;touch-action:none;display:block}
+.chk{display:flex;gap:10px;align-items:flex-start;margin:12px 0}.chk input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--brick)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{font:inherit;font-size:16px;min-height:48px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}
+button.go{background:var(--brick);border-color:var(--brick);color:#fff;font-weight:700;flex:1}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--brick);outline-offset:2px}
+.msg{background:var(--paper);border-radius:10px;padding:18px;margin-bottom:14px;border-left:0}
+.msg.ok{background:light-dark(#e3f1e8,#1d3326)}.msg.ko{background:light-dark(#f8e1dc,#3a1f19)}
+.legal{font-size:13px;color:var(--mute);margin-top:12px}
+.refuse{background:none;border:0;color:var(--mute);text-decoration:underline;min-height:44px;padding:0}
+@media(max-width:600px){h1,.meta{text-align:left}.cli{margin-left:0}table{font-size:14px}th.hide,td.hide{display:none}}
+</style></head><body>
+<main>
+  <div id="state" class="msg">Chargement du devis…</div>
+  <div class="sheet" id="sheet" hidden></div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+{
+const FB_CONFIG={apiKey:"AIzaSyDNGgZXNsjtEOayV-Yg5c8omGKweN5LGcA",authDomain:"carrelage-pecclet.firebaseapp.com",projectId:"carrelage-pecclet",storageBucket:"carrelage-pecclet.firebasestorage.app",messagingSenderId:"232749044805",appId:"1:232749044805:web:9cf52278ed97231a9bff2c"};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const eur=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(Number(n)||0);
+const fmtN=n=>String(Math.round((Number(n)||0)*100)/100).replace('.',',');
+const pad=n=>String(n).padStart(2,'0'),iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,today=()=>iso(new Date());
+const pD=s=>new Date((s||today())+'T12:00:00'),addDays=(s,n)=>{const d=pD(s);d.setDate(d.getDate()+Number(n||0));return iso(d)},frDate=s=>s?pD(s).toLocaleDateString('fr-FR'):'';
+const state=(html,cls)=>{const e=$('#state');e.className='msg '+(cls||'');e.innerHTML=html;e.hidden=!html};
+const tok=location.hash.slice(1).replace(/[^A-Za-z0-9]/g,'');
+let ref,DV;
+function render(){const d=DV,me=d.me||{},t=d.tots||{},fr=d.franchise,until=addDays(d.date,d.valid),expired=until<today();
+ $('#sheet').hidden=false;
+ $('#sheet').innerHTML=`<div class="top"><div class="me">${/^data:image\/jpe?g;base64,/.test(me.logo||'')?`<img src="${esc(me.logo)}" alt="">`:''}<b>${esc(me.nom)}</b><span class="small">${esc([me.adr,me.tel&&'Tél. '+me.tel,me.mail,me.siret&&'SIRET '+me.siret].filter(Boolean).join('\n'))}</span></div>
+  <div><h1>Devis</h1><div class="meta">N° ${esc(d.no)}<br>Date : ${esc(frDate(d.date))}<br>Valable jusqu'au : ${esc(frDate(until))}</div></div></div>
+  <div class="cli"><div class="l">CLIENT</div><b>${esc(d.client?.nom)}</b><div class="small">${esc(d.client?.adr)}</div></div>
+  ${d.chantier?`<p class="small" style="margin:14px 0 0">Adresse du chantier : ${esc(d.chantier)}</p>`:''}
+  ${d.obj?`<p class="obj">Objet : ${esc(d.obj)}</p>`:'<div style="height:16px"></div>'}
+  <table><thead><tr><th>Désignation</th><th class="n">Qté</th><th class="n hide">PU HT</th>${fr?'':'<th class="n hide">TVA</th>'}<th class="n">Total HT</th></tr></thead><tbody>${(d.lines||[]).map(l=>`<tr><td>${esc(l.d)}</td><td class="n">${esc(fmtN(l.q))} ${esc(l.u)}</td><td class="n hide">${eur(l.p)}</td>${fr?'':`<td class="n hide">${esc(fmtN(l.t))} %</td>`}<td class="n">${eur(Math.round(l.q*l.p*100)/100)}</td></tr>`).join('')}</tbody></table>
+  <div class="tots"><div><span>Total HT</span><span>${eur(t.ht)}</span></div>${t.rem?`<div><span>Remise ${esc(fmtN(d.remise))} %</span><span>− ${eur(t.rem)}</span></div><div><span>Total HT net</span><span>${eur(t.base)}</span></div>`:''}
+   ${fr?'':Object.keys(t.tv||{}).sort((a,b)=>a-b).map(k=>`<div><span>TVA ${esc(fmtN(k))} %</span><span>${eur(t.tv[k])}</span></div>`).join('')}
+   <div class="big"><span>${fr?'Net à payer':'Total TTC'}</span><span>${eur(t.ttc)}</span></div>${d.acompte?`<div class="ac"><span>Acompte ${esc(fmtN(d.acompte))} % à la signature</span><span>${eur(t.ac)}</span></div>`:''}
+   ${fr?'<div class="ac"><span>TVA non applicable, art. 293 B du CGI</span></div>':''}</div>
+  ${d.cond?`<div class="blk"><b>Conditions de paiement</b>${esc(d.cond)}</div>`:''}${d.notes?`<div class="blk"><b>Remarques</b>${esc(d.notes)}</div>`:''}${me.ass?`<div class="blk"><b>Assurance décennale</b>${esc(me.ass)}</div>`:''}
+  <div class="signbox" id="signbox"></div>`;
+ const sb=$('#signbox');
+ if(d.status==='signed'){sb.innerHTML=`<h2>Devis signé</h2><p>Bon pour accord, signé par ${esc(d.sig?.nom)} le ${esc(frDate(d.sig?.date))}.</p>${/^data:image\/jpe?g;base64,/.test(d.sig?.img||'')?`<img src="${esc(d.sig.img)}" alt="Signature" style="max-width:260px;background:#fff;border:1px solid var(--line);border-radius:8px">`:''}`;return}
+ if(d.status==='refused'){sb.innerHTML='<h2>Devis décliné</h2><p>Vous avez indiqué ne pas donner suite à ce devis.</p>';return}
+ if(expired){sb.innerHTML=`<h2>Devis expiré</h2><p>Ce devis n'est plus valable depuis le ${esc(frDate(until))}. Contactez ${esc(me.nom||'l\'entreprise')}${me.tel?' au '+esc(me.tel):''} pour un devis à jour.</p>`;return}
+ sb.innerHTML=`<h2>Bon pour accord</h2><p style="margin:0">Pour accepter ce devis, indiquez votre nom, cochez la case puis signez dans le cadre avec le doigt ou la souris.</p>
+  <label class="f" for="nom">Nom et prénom du signataire</label><input type="text" id="nom" value="${esc(d.client?.nom)}" autocomplete="name">
+  <label class="chk"><input type="checkbox" id="ok"><span>J'ai lu ce devis n° ${esc(d.no)} d'un montant de ${eur(t.ttc)} ${fr?'net':'TTC'} et je l'accepte : <b>bon pour accord</b>.</span></label>
+  <label class="f">Signature</label><canvas id="cv"></canvas>
+  <div class="row"><button id="clr">Effacer</button><button class="go" id="send">Signer le devis</button></div>
+  <p class="legal">Votre signature, votre nom ainsi que la date et l'heure de signature sont transmis à ${esc(me.nom||'l\'entreprise')} et ajoutés au devis.</p>
+  <button class="refuse" id="no">Je ne souhaite pas donner suite à ce devis</button>`;
+ setupCanvas()}
+let cv,cx,drawing=false,dirty=false;
+function setupCanvas(){cv=$('#cv');const r=cv.getBoundingClientRect(),k=window.devicePixelRatio||1;cv.width=r.width*k;cv.height=r.height*k;cx=cv.getContext('2d');cx.scale(k,k);cx.fillStyle='#fff';cx.fillRect(0,0,r.width,r.height);cx.lineWidth=2.4;cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#111';dirty=false;
+ const pt=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+ cv.onpointerdown=e=>{drawing=true;dirty=true;cv.setPointerCapture(e.pointerId);const[x,y]=pt(e);cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+.1,y+.1);cx.stroke()};
+ cv.onpointermove=e=>{if(!drawing)return;const[x,y]=pt(e);cx.lineTo(x,y);cx.stroke()};cv.onpointerup=cv.onpointercancel=()=>drawing=false;
+ $('#clr').onclick=setupCanvas;$('#send').onclick=sign;$('#no').onclick=refuse}
+function shrink(){const w=Math.min(600,cv.width),h=Math.round(cv.height*w/cv.width),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(cv,0,0,w,h);return c.toDataURL('image/jpeg',0.8)}
+async function sign(){const nom=$('#nom').value.trim();if(!nom){alertMsg('Indiquez votre nom.');return}if(!$('#ok').checked){alertMsg('Cochez la case « bon pour accord ».');return}if(!dirty){alertMsg('Signez dans le cadre.');return}
+ const b=$('#send');b.disabled=true;b.textContent='Envoi…';
+ try{await ref.update({status:'signed',sig:{img:shrink(),nom,date:today()},answeredAt:firebase.firestore.FieldValue.serverTimestamp()});DV.status='signed';DV.sig={img:'',nom,date:today()};
+  state(`<b>Merci, votre signature a bien été transmise.</b><br>${esc(DV.me?.nom||'L\'entreprise')} est prévenu(e) et reviendra vers vous pour la suite.`,'ok');render();window.scrollTo(0,0)}
+ catch(e){b.disabled=false;b.textContent='Signer le devis';alertMsg('L\'envoi a échoué. Vérifiez votre connexion internet et réessayez.')}}
+async function refuse(){if(!confirmBox())return;try{await ref.update({status:'refused',sig:{img:'',nom:$('#nom').value.trim(),date:today()},answeredAt:firebase.firestore.FieldValue.serverTimestamp()});DV.status='refused';state('Votre réponse a été transmise. Merci.','ok');render()}catch(e){alertMsg('L\'envoi a échoué. Réessayez.')}}
+let refuseArmed=false;
+function confirmBox(){if(refuseArmed)return true;refuseArmed=true;$('#no').textContent='Confirmer : je ne donne pas suite';return false}
+function alertMsg(t){state(esc(t),'ko');window.scrollTo(0,0)}
+(async()=>{if(!tok){state('Lien incomplet. Utilisez le lien complet reçu par message.','ko');return}
+ try{firebase.initializeApp(FB_CONFIG);const db=firebase.firestore();try{db.settings({experimentalAutoDetectLongPolling:true,merge:true})}catch(e){}
+  ref=db.collection('sign').doc(tok);const s=await ref.get();if(!s.exists){state('Ce lien n\'est plus valable. Contactez l\'entreprise qui vous a envoyé le devis.','ko');return}
+  DV=s.data();document.title=`Devis ${DV.no} – ${DV.me?.nom||''}`;state('');render()}
+ catch(e){state('Impossible de charger le devis. Vérifiez votre connexion internet puis rechargez la page.','ko')}})();
+}
+</script>
+</body></html>
