@@ -1,6 +1,6 @@
 'use strict';
 {
-const APP_VER='1.5';
+const APP_VER='1.6';
 /* ================= utilitaires ================= */
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -103,7 +103,7 @@ function show(v,mode){
  V=v;$$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
  $$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===(ROOT[v]||v)));
  $('#back').style.display=stack.length?'inline-flex':'none';
- render();window.scrollTo(0,0)}
+ document.body.classList.toggle('editing',v==='edit');render();window.scrollTo(0,0)}
 function render(){({agenda:renderAgenda,devis:renderDevisList,edit:renderEdit,factures:renderFactList,fact:renderFact,clients:renderClients,client:renderClient,reg:renderReg})[V]()}
 function title(t){$('#ttl').textContent=t}
 $$('.tabs button').forEach(b=>b.onclick=()=>{closeOv();show(b.dataset.v)});
@@ -160,7 +160,7 @@ function openEv(ev,pre={}){
  for(const k of EVF)$('#e_'+k).value=E[k]||'';
  $('#e_cli').innerHTML=cliOptions(E.clientId);
  $('#e_dv').innerHTML='<option value="">Aucun</option>'+Object.values(S.devis).sort((a,b)=>b.created-a.created).map(d=>`<option value="${esc(d.id)}"${d.id===E.devisId?' selected':''}>${esc(d.no)} · ${esc(cliName(d.clientId)||'sans client')}</option>`).join('');
- setType(E.type);$('#evDel').style.display=ev?'':'none';resetDel();evLinks();openOv('ovEv')}
+ setType(E.type);$('#evDel').style.display=ev?'':'none';$('#evPt').style.display=E.devisId?'':'none';resetDel();evLinks();openOv('ovEv')}
 function setType(t){E.type=t;$$('#evType button').forEach(b=>b.classList.toggle('on',b.dataset.t===t))}
 $('#evType').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;setType(b.dataset.t);if(b.dataset.t!=='chantier'&&$('#e_h2').value==='17:00'){$('#e_h1').value='09:00';$('#e_h2').value='10:00'}};
 function readEv(){for(const k of EVF)E[k]=$('#e_'+k).value.trim();if(E.dateFin&&E.dateFin<=E.date)E.dateFin='';E.clientId=$('#e_cli').value==='__new'?E.clientId:$('#e_cli').value;E.devisId=$('#e_dv').value}
@@ -176,7 +176,7 @@ $('#evDel').onclick=function(){if(!this.dataset.ok){this.dataset.ok=1;this.textC
 /* ================= accueil : chiffres et relances ================= */
 const daysSince=s=>s?Math.floor((pD(today())-pD(s))/864e5):9999;
 function toRelance(){const out=[];
- for(const d of Object.values(S.devis))if(d.statut==='envoye'){const last=(d.relances||[]).at(-1)||d.envoyeAt||d.date;if(daysSince(last)>=7)out.push({k:'d',x:d,days:daysSince(d.envoyeAt||d.date)})}
+ for(const d of Object.values(S.devis))if(d.statut==='envoye'&&(d.relances||[]).length<2){const last=(d.relances||[]).at(-1)||d.envoyeAt||d.date;if(daysSince(last)>=7)out.push({k:'d',x:d,days:daysSince(d.envoyeAt||d.date)})}
  for(const f of Object.values(S.factures))if(fStat(f)==='retard'){const last=(f.relances||[]).at(-1);if(!last||daysSince(last)>=7)out.push({k:'f',x:f,days:daysSince(addDays(f.date,f.ech))})}
  return out.sort((a,b)=>b.days-a.days)}
 function renderHome(){const m=today().slice(0,7),F=Object.values(S.factures),DV=Object.values(S.devis);
@@ -186,14 +186,18 @@ function renderHome(){const m=today().slice(0,7),F=Object.values(S.factures),DV=
  const late=F.filter(f=>fStat(f)==='retard'),lateAmt=late.reduce((s,f)=>s+calc(f).ttc-paid(f),0),R=toRelance();
  let h='';
  if(DV.length+F.length&&daysSince(S.lastBackup)>=7)h+=`<div class="banner"><span class="grow">${S.lastBackup?`Dernière sauvegarde il y a ${daysSince(S.lastBackup)} jours.`:'Aucune sauvegarde pour l\'instant.'} Protégez vos données.</span><button id="hBk">Sauvegarder</button></div>`;
+ h+=renderOnboard();
  h+=`<div class="qa"><button class="go" data-qa="devis">+ Devis</button><button data-qa="rdv">+ Rendez-vous</button><button data-qa="client">+ Client</button></div>`;
+ h+=renderToday();
  h+=`<div class="home"><button class="stat" data-go="factures"><b>${eur(caM)}</b><span>facturé HT ce mois-ci</span></button><button class="stat" data-go="factures"><b>${eur(enc)}</b><span>encaissé ce mois-ci</span></button><button class="stat${late.length?' alert':''}" data-go="factures"><b>${eur(lateAmt)}</b><span>${late.length} facture(s) en retard</span></button><button class="stat" data-go="devis"><b>${showM()&&hasM?eur(mg):'—'}</b><span>${showM()&&hasM?'marge des devis acceptés ce mois-ci':'marge du mois (indiquez vos coûts)'}</span></button></div>`;
- if(R.length)h+=`<div class="card"><h3>À relancer (${R.length})</h3>${R.map(r=>{const x=r.x,nm=r.k==='d'?cliName(x.clientId):x.client?.nom,n=(x.relances||[]).length;return `<div class="rl"><span><b>${esc(nm||'Client')}</b> · ${eur(r.k==='d'?calc(x).ttc:calc(x).ttc-paid(x))}</span><button data-rel="${r.k}:${esc(x.id)}">Relancer</button><span class="b">${r.k==='d'?`Devis ${esc(x.no)} envoyé il y a ${r.days} j`:`Facture ${esc(x.no)} en retard de ${r.days} j`}${n?` · ${n} relance(s)`:''}</span></div>`}).join('')}</div>`;
- $('#home').innerHTML=h}
-$('#home').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.qa){const q=b.dataset.qa;if(q==='devis'){show('devis');newDevisFlow()}else if(q==='rdv')openEv(null,{date:today()});else openCliForm(null,id=>openClient(id));return}if(b.id==='hBk'){show('reg');return}if(b.dataset.go){show(b.dataset.go);return}if(b.dataset.rel){const i=b.dataset.rel.indexOf(':');relancer(b.dataset.rel.slice(0,i),b.dataset.rel.slice(i+1))}});
+ if(R.length)h+=`<div class="card"><h3>À relancer (${R.length})</h3>${R.map(r=>{const x=r.x,nm=r.k==='d'?cliName(x.clientId):x.client?.nom,n=(x.relances||[]).length;return `<div class="rl"><span><b>${esc(nm||'Client')}</b> · ${eur(r.k==='d'?calc(x).ttc:calc(x).ttc-paid(x))}</span><button data-rel="${r.k}:${esc(x.id)}">${n===0?'Relancer':n===1?'2e relance':r.k==='f'?'Dernière relance':'Relancer'}</button><span class="b">${r.k==='d'?`Devis ${esc(x.no)} envoyé il y a ${r.days} j`:`Facture ${esc(x.no)} en retard de ${r.days} j`}${n?` · ${n} relance(s) déjà faite(s)`:''}</span></div>`}).join('')}</div>`;
+ $('#home').innerHTML=h;syncDaily()}
+$('#home').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.ob){if(b.dataset.ob==='x'){S.obDone=true;persist();renderHome()}else show('reg');return}if(b.dataset.tev){openEv(S.rdv[b.dataset.tev]);return}if(b.dataset.tdv){openDevis(b.dataset.tdv);return}if(b.dataset.rap){sendRappel(b.dataset.rap);return}if(b.dataset.qa){const q=b.dataset.qa;if(q==='devis'){show('devis');newDevisFlow()}else if(q==='rdv')openEv(null,{date:today()});else openCliForm(null,id=>openClient(id));return}if(b.id==='hBk'){show('reg');return}if(b.dataset.go){show(b.dataset.go);return}if(b.dataset.rel){const i=b.dataset.rel.indexOf(':');relancer(b.dataset.rel.slice(0,i),b.dataset.rel.slice(i+1))}});
 function relancer(k,id){const x=k==='d'?S.devis[id]:S.factures[id];if(!x)return;const tel=k==='d'?S.clients[x.clientId]?.tel:x.client?.tel,n=(x.relances||[]).length,sig=`\nCordialement,${S.me.nom?'\n'+S.me.nom:''}${S.me.tel?' – '+S.me.tel:''}`;
- const msg=k==='d'?`Bonjour${cliName(x.clientId)?' '+cliName(x.clientId):''},\nJe me permets de revenir vers vous au sujet de mon devis n° ${x.no}${x.obj?' ('+x.obj+')':''} de ${eur(calc(x).ttc)} ${x.franchise?'net':'TTC'}, envoyé le ${frDate(x.envoyeAt||x.date)}. Avez-vous pu en prendre connaissance ? Je reste disponible pour en parler ou l'ajuster.${sig}`
-  :`Bonjour${x.client?.nom?' '+x.client.nom:''},\n${n?'Nouvelle relance : s':'S'}auf erreur de ma part, la facture n° ${x.no} du ${frDate(x.date)}, échue le ${frDate(addDays(x.date,x.ech))}, reste à régler pour ${eur(r2(calc(x).ttc-paid(x)))}.${S.me.iban?`\nIBAN : ${S.me.iban}`:''}\nSi le règlement est déjà parti, merci de ne pas tenir compte de ce message.${sig}`;
+ const du=eur(r2(calc(x).ttc-paid(x)-credited(x))),msg=k==='d'?(n===0?`Bonjour${cliName(x.clientId)?' '+cliName(x.clientId):''},\nJe me permets de revenir vers vous au sujet de mon devis n° ${x.no}${x.obj?' ('+x.obj+')':''} de ${eur(calc(x).ttc)} ${x.franchise?'net':'TTC'}, envoyé le ${frDate(x.envoyeAt||x.date)}. Avez-vous pu en prendre connaissance ? Je reste disponible pour en parler ou l'ajuster.${sig}`:`Bonjour${cliName(x.clientId)?' '+cliName(x.clientId):''},\nJe reviens une dernière fois vers vous pour mon devis n° ${x.no}${x.obj?' ('+x.obj+')':''}. Il reste valable jusqu'au ${frDate(addDays(x.date,x.valid))} ; si vous souhaitez le modifier ou si le projet est reporté, dites-le-moi simplement.${sig}`)
+  :n===0?`Bonjour${x.client?.nom?' '+x.client.nom:''},\nSauf erreur de ma part, la facture n° ${x.no} du ${frDate(x.date)}, échue le ${frDate(addDays(x.date,x.ech))}, reste à régler pour ${du}.${S.me.iban?`\nIBAN : ${S.me.iban}`:''}\nSi le règlement est déjà parti, merci de ne pas tenir compte de ce message.${sig}`
+  :n===1?`Bonjour${x.client?.nom?' '+x.client.nom:''},\nDeuxième relance : la facture n° ${x.no} du ${frDate(x.date)} (${du}) n'est toujours pas réglée malgré mon précédent message. Merci de procéder au règlement sous 8 jours.${S.me.iban?`\nIBAN : ${S.me.iban}`:''}${sig}`
+  :`Bonjour${x.client?.nom?' '+x.client.nom:''},\nDernière relance avant mise en demeure : la facture n° ${x.no} du ${frDate(x.date)}, échue le ${frDate(addDays(x.date,x.ech))}, reste impayée pour ${du}. Sans règlement sous 8 jours, je serai contraint d'engager une procédure de recouvrement, avec application des pénalités de retard prévues${x.client?.pro?' et de l\'indemnité forfaitaire de 40 €':''}.${S.me.iban?`\nIBAN : ${S.me.iban}`:''}${sig}`;
  (x.relances=x.relances||[]).push(today());persist();openUrl(waLink(tel||'',msg));render();toast('Relance notée')}
 
 /* ================= clients ================= */
@@ -280,7 +284,8 @@ function renderEdit(){if(!D||!S.devis[D.id]){show('devis');return}title('Devis '
  const c=S.clients[D.clientId];
  $('#eCli').innerHTML=c?`<div class="cli"><b>${esc(c.nom)}</b><span class="muted">${esc([c.tel,c.mail].filter(Boolean).join(' · '))}</span><span class="muted">${esc(oneLine(c.adr))}</span></div>`:'<p class="muted" style="margin:0">Aucun client choisi.</p>';
  $('#eCliCh').textContent=c?'Changer':'Choisir';
- renderMetre();renderLines('#linesD',D);renderTots('#totsD',D);renderEditPhotos();renderSig();renderEditFact()}
+ renderMetre();renderLines('#linesD',D);renderTots('#totsD',D);renderEditPhotos();renderSig();renderEditFact();renderTemps();renderRecep();
+ const mt=mTot();$('#sMet').textContent=mt.s?`${fmtN(mt.s)} m² · ${fmtN(mt.p)} ml`:'';$('#sMat').textContent=materials(D).length?`(${materials(D).length})`:'';$('#sFact').textContent=facturesOf(D.id).length?`${facturesOf(D.id).length} document(s)`:'';}
 const persistD=()=>{D.updated=Date.now();persist()};
 $('#eCliCh').onclick=()=>pickClient(id=>{D.clientId=id;persistD();renderEdit()});
 $('#eStat').onchange=e=>{D.statut=e.target.value;if(D.statut==='accepte')D.acceptedAt=today();if(D.statut==='envoye'&&!D.envoyeAt)D.envoyeAt=today();persistD();toast('Statut : '+STAT[D.statut])};
@@ -333,7 +338,7 @@ function renderTots(host,X){const c=calc(X);let h=`<div><span>Total HT</span><sp
  if(c.opt)h+=`<div class="ac"><span>Options proposées non incluses</span><span>${eur(c.opt)} HT</span></div>`;
  if(X===D&&num(X.acompte))h+=`<div class="ac"><span>Acompte ${fmtN(X.acompte)} % à la signature</span><span>${eur(c.ac)}</span></div>`;
  if(X===F){const p=paid(X);if(p)h+=`<div class="ac"><span>Déjà réglé</span><span>${eur(p)}</span></div><div><b>Reste à payer</b><b>${eur(Math.max(0,c.ttc-p))}</b></div>`}
- $(host).innerHTML=h;if(X===D)renderMarge();$$(host==='#totsD'?'#linesD .tvc':'#linesF .tvc').forEach(e=>e.style.display=X.franchise?'none':'')}
+ $(host).innerHTML=h;if(X===D){renderMarge();$('#eBarT').textContent=eur(c.ttc)}$$(host==='#totsD'?'#linesD .tvc':'#linesF .tvc').forEach(e=>e.style.display=X.franchise?'none':'')}
 const CONT=['m³','m²','ml','m','t','kg','l','h'];
 const roundUp=(q,u)=>CONT.includes(String(u||'').trim().toLowerCase())?Math.ceil(q*100-1e-6)/100:Math.ceil(q-1e-6);
 function materials(X){const m={};for(const l of X.lines||[]){if(l.ded||!priced(l))continue;const comp=l.comp||S.cat.find(c=>c.d===l.d)?.comp;for(const x of comp||[]){if(!x.n)continue;const key=x.n+'|'+x.u,o=m[key]=m[key]||{n:x.n,u:x.u,q:0,pu:num(x.pu)};o.q+=num(l.q)*num(x.k)}}
@@ -352,7 +357,7 @@ $('#catList').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;cons
 /* photos */
 let phCtx=null,PH=null;
 function renderThumbs(host,list){list.sort((a,b)=>(a.date||'').localeCompare(b.date||''));$(host).innerHTML=list.map(p=>`<button data-ph="${esc(p.id)}"><img src="${esc(p.thumb)}" alt=""><span>${esc({avant:'Avant',pendant:'Pendant',apres:'Après'}[p.tag]||'')}</span></button>`).join('')}
-function renderEditPhotos(){const L=Object.values(S.photos).filter(p=>p.devisId===D.id);renderThumbs('#ePh',L);$('#ePhE').style.display=L.length?'none':''}
+function renderEditPhotos(){const L=Object.values(S.photos).filter(p=>p.devisId===D.id);$('#sPh').textContent=L.length?`(${L.length})`:'';renderThumbs('#ePh',L);$('#ePhE').style.display=L.length?'none':''}
 $('#ePhAdd').onclick=()=>{phCtx={devisId:D.id,clientId:D.clientId};$('#filePh').value='';$('#filePh').click()};
 $('#filePh').onchange=async e=>{const files=[...e.target.files];if(!files.length||!phCtx)return;toast('Ajout des photos…');let n=0;
  const st=D?.statut==='accepte'||D?.statut==='envoye'?'pendant':'avant';
@@ -416,6 +421,7 @@ $('#fAc').onclick=()=>makeFacture('acompte');$('#fSo').onclick=()=>makeFacture('
 const devisName=X=>safeName(`Devis ${X.no}${cliName(X.clientId)?' - '+cliName(X.clientId):''}.pdf`);
 function devisMsg(X){const c=calc(X),cl=S.clients[X.clientId]||{};return `Bonjour${cl.nom?' '+cl.nom:''},\nVoici mon devis n° ${X.no}${X.obj?' pour : '+X.obj:''}.\nMontant : ${eur(c.ttc)} ${X.franchise?'net':'TTC'}${num(X.acompte)?` (acompte de ${eur(c.ac)} à la signature)`:''}.\nValable jusqu'au ${frDate(addDays(X.date,X.valid))}.\nCordialement,${S.me.nom?'\n'+S.me.nom:''}${S.me.tel?' – '+S.me.tel:''}`}
 $('#ePdf').onclick=async()=>{await shareFile(devisName(D),buildPdf('devis',D),'application/pdf',devisMsg(D));if(D.statut==='brouillon'){D.statut='envoye';D.envoyeAt=today();$('#eStat').value='envoye';persistD()}};
+$('#eBarSend').onclick=()=>$('#ePdf').click();$('#eBarPdf').onclick=()=>$('#eSave').click();
 $('#eSave').onclick=()=>saveFile(devisName(D),buildPdf('devis',D),'application/pdf');
 $('#eWa').onclick=()=>openUrl(waLink(S.clients[D.clientId]?.tel,devisMsg(D)));
 $('#ePlan').onclick=()=>{const c=S.clients[D.clientId]||{};openEv(null,{type:'chantier',titre:D.obj||'Chantier',clientId:D.clientId,adr:D.chantier||oneLine(c.adr),devisId:D.id})};
@@ -424,6 +430,143 @@ $('#eDel').onclick=async()=>{if(facturesOf(D.id).length){toast('Ce devis a des f
  if(!await ask(`Supprimer le devis ${D.no} et ses photos ?`,'Supprimer'))return;
  for(const p of Object.values(S.photos))if(p.devisId===D.id){await imgDel(p.id);delete S.photos[p.id]}
  delete S.devis[D.id];persist();D=null;stack=[];show('devis');toast('Devis supprimé')};
+
+/* ================= v1.6 : accueil, recherche, démarrage ================= */
+function renderOnboard(){const me=S.me,items=[[!!me.nom&&!!me.adr,'Nom et adresse de l\'entreprise'],[siren(me.siret).length===9,'SIRET'],[!!me.ass,'Assurance décennale'],[!!me.med,'Médiateur de la consommation'],[num(me.tauxMO)>0,'Coût horaire de main-d\'œuvre (pour les marges)'],[!!(user||S.acct),'Compte en ligne (sauvegarde et ordinateur)']];
+ const ko=items.filter(x=>!x[0]).length;if(!ko||S.obDone)return '';
+ return `<div class="card ob"><h3>Pour bien démarrer (${items.length-ko}/${items.length}) <button class="ghost" data-ob="x" aria-label="Masquer">✕</button></h3><ul>${items.map(([ok,t])=>`<li class="${ok?'ok':'ko'}">${ok?'✓':'○'} ${esc(t)}</li>`).join('')}</ul><button class="go" data-ob="go" style="width:100%;margin-top:8px">Compléter dans Réglages</button></div>`}
+function telOf(e){return S.clients[e.clientId]?.tel||''}
+function renderToday(){const t=today(),evs=evOn(t),tm=addDays(t,1),tomorrow=evOn(tm).filter(e=>telOf(e)&&e.rappel!==tm);
+ let h='';if(evs.length)h+=`<div class="card"><h3>Aujourd'hui</h3><div class="today">${evs.map(e=>{const c=S.clients[e.clientId]||{},adr=e.adr||oneLine(c.adr);return `<div class="tev"><span class="tm">${esc(e.h1||'—')}</span><span><b>${esc(e.titre||TYPES[e.type])}</b>${c.nom?' · '+esc(c.nom):''}<br><span class="muted">${esc(adr)}</span></span><span class="acts2">${adr?`<a class="btn" href="${esc(mapLink(adr))}" target="_blank" rel="noopener">Itinéraire</a>`:''}${c.tel?`<a class="btn" href="tel:${esc(String(c.tel).replace(/\s/g,''))}">Appeler</a>`:''}<button data-tev="${esc(e.id)}">Ouvrir</button>${e.devisId&&S.devis[e.devisId]?`<button data-tdv="${esc(e.devisId)}">Devis</button>`:''}</span></div>`}).join('')}</div></div>`;
+ if(tomorrow.length)h+=`<div class="card"><h3>Rappels à envoyer pour demain (${tomorrow.length})</h3>${tomorrow.map(e=>`<div class="rl"><span><b>${esc(cliName(e.clientId))}</b> · ${esc(e.h1||'')} ${esc(e.titre||TYPES[e.type])}</span><button data-rap="${esc(e.id)}">Envoyer</button><span class="b">${esc(oneLine(e.adr))}</span></div>`).join('')}</div>`;
+ return h}
+function sendRappel(id){const e=S.rdv[id];if(!e)return;const c=S.clients[e.clientId]||{},tm=addDays(today(),1);
+ const msg=`Bonjour${c.nom?' '+c.nom:''}, petit rappel : je passe ${e.date===tm?'demain':'le '+frDate(e.date)} (${pD(e.date).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})})${e.h1?' à '+e.h1.replace(':','h'):''}${e.adr?', '+oneLine(e.adr):''} pour : ${(e.titre||TYPES[e.type]).toLowerCase()}. Merci de me prévenir en cas d'empêchement.${S.me.nom?'\n'+S.me.nom:''}${S.me.tel?' – '+S.me.tel:''}`;
+ e.rappel=tm;persist();openUrl(waLink(c.tel,msg));render();toast('Rappel préparé')}
+$('#hq').addEventListener('input',()=>{const q=$('#hq').value.trim().toLowerCase(),el=$('#hqRes');if(q.length<2){el.innerHTML='';return}
+ const w=q.split(/\s+/),hit=t=>w.every(k=>t.toLowerCase().includes(k)),out=[];
+ for(const c of Object.values(S.clients))if(hit([c.nom,c.tel,c.adr,c.mail].join(' ')))out.push(['c',c.id,c.nom,[c.tel,oneLine(c.adr)].filter(Boolean).join(' · ')]);
+ for(const d of Object.values(S.devis))if(hit([d.no,d.obj,cliName(d.clientId),d.chantier].join(' ')))out.push(['d',d.id,`Devis ${d.no} · ${cliName(d.clientId)}`,`${d.obj||''} · ${eur(calc(d).ttc)}`]);
+ for(const f of Object.values(S.factures))if(hit([f.no,f.obj,f.client?.nom].join(' ')))out.push(['f',f.id,`${f.no} · ${f.client?.nom||''}`,`${FTYPE[f.type]} · ${eur(calc(f).ttc)} · ${FSTAT[fStat(f)]}`]);
+ el.innerHTML=out.slice(0,10).map(([k,id,a,b])=>`<button class="hr" data-hk="${k}" data-hid="${esc(id)}"><span><b>${esc(a)}</b></span><span>›</span><span class="b">${esc(b)}</span></button>`).join('')||'<p class="muted">Aucun résultat.</p>'});
+$('#hqRes').addEventListener('click',e=>{const b=e.target.closest('[data-hk]');if(!b)return;const k=b.dataset.hk,id=b.dataset.hid;$('#hq').value='';$('#hqRes').innerHTML='';if(k==='c')openClient(id);else if(k==='d')openDevis(id);else openFact(id)});
+
+/* ================= v1.6 : dictée rapide ================= */
+const deacc=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const ROOMS=['salle de bains','salle de bain',"salle d'eau",'salle a manger','piece de vie','cuisine','sejour','salon','entree','couloir','degagement','chambre','wc','toilettes','terrasse','garage','buanderie','cellier','veranda','bureau','escalier','douche','balcon','sous-sol','cave','rez-de-chaussee','etage'];
+const ALIAS=[[/faience/,['faience']],[/plinthe/,['plinthe']],[/ragreage/,['ragreage']],[/chape (liquide |fluide )?ciment/,['chape','ciment','liquide']],[/chape (liquide|fluide|anhydrite)/,['chape','anhydrite']],[/chape (traditionnelle|tradi|classique)|chape$/,['chape','traditionnelle']],[/etancheite|\bspec\b|\bsel\b/,['etancheite']],[/grand format|60 ?x ?60|120 ?x/,['grand','format']],[/depose/,['depose']],[/primaire/,['primaire']],[/poncage/,['poncage']],[/bande|polyane/,['bande']],[/nettoyage|joints/,['nettoyage']],[/deplacement/,['deplacement']],[/fourniture/,['fourniture']],[/carrelage|carreaux|\bsol\b|pose/,['carrelage','sol']]];
+function matchCat(label){const L=deacc(label);for(const[re,keys]of ALIAS)if(re.test(L)){const i=S.cat.findIndex(c=>keys.every(k=>deacc(c.d).includes(k)));if(i>=0)return i}
+ const words=L.split(/[^a-z0-9]+/).filter(w=>w.length>=4);let best=-1,bs=0;S.cat.forEach((c,i)=>{const d=deacc(c.d),sc=words.filter(w=>d.includes(w)).length;if(sc>bs){bs=sc;best=i}});return best}
+function parseDictee(text){let t=' '+deacc(text)+' ';
+ t=t.replace(/(\d),(\d)/g,'$1.$2').replace(/(\d+) virgule (\d+)/g,'$1.$2')
+  .replace(/metres? carres?|m ?2\b|m²/g,' m2 ').replace(/metres? cubes?|m ?3\b|m³/g,' m3 ').replace(/metres? lineaires?|\bml\b|metres?\b/g,' ml ').replace(/(\d)\s*(heures?|h)\b/g,'$1 h ').replace(/\s+/g,' ');
+ const out=[],re=/(\d+(?:\.\d+)?)\s*(m2|m3|ml|h|forfaits?|u|unites?|pieces?)?/g;let m,last=0,lastCat=-1;
+ const pushRoom=lbl=>{for(const r of ROOMS){const i=lbl.indexOf(r);if(i>=0){out.push({k:'sec',d:r.charAt(0).toUpperCase()+r.slice(1).replace('sejour','séjour').replace('entree','entrée').replace('degagement','dégagement').replace('veranda','véranda').replace("salle d'eau","salle d'eau")});return(lbl.slice(0,i)+' '+lbl.slice(i+r.length))}}return lbl};
+ while((m=re.exec(t))){let lbl=t.slice(last,m.index);last=re.lastIndex;lbl=pushRoom(lbl).replace(/[:;,.]|\bet\b|\bpuis\b|\ben\b|\bde\b|\bdu\b|\bdes\b|\ble\b|\bla\b|\bles\b/g,' ').replace(/\s+/g,' ').trim();
+  const q=+m[1],u0=m[2]||'';let ci=lbl?matchCat(lbl):lastCat;if(ci<0&&!lbl)ci=matchCat('carrelage');
+  const unit=u0==='m2'?'m²':u0==='m3'?'m³':u0==='ml'?'ml':u0==='h'?'h':u0.startsWith('forfait')?'forfait':u0?'u':(ci>=0?S.cat[ci].u:'m²');
+  if(ci>=0){lastCat=ci;const c=S.cat[ci];out.push({ci,d:c.d,q,u:unit,p:c.p,said:lbl})}else out.push({ci:-1,d:lbl.charAt(0).toUpperCase()+lbl.slice(1),q,u:unit,p:0,said:lbl})}
+ pushRoom(t.slice(last));
+ return out.filter((x,i,a)=>!(x.k==='sec'&&(i===a.length-1||a[i+1].k==='sec')&&!a.slice(i+1).some(y=>!y.k)))}
+let DP=[];
+$('#eDict').onclick=()=>{$('#dictT').value='';$('#dictPrev').innerHTML='';$('#dictOk').style.display='none';const can=(isApp&&Android.dictate)||window.webkitSpeechRecognition||window.SpeechRecognition;$('#dictMic').style.display=can?'':'none';openOv('ovDict');$('#dictT').focus()};
+$('#dictMic').onclick=()=>{if(isApp&&Android.dictate){Android.dictate();return}const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;const r=new SR();r.lang='fr-FR';r.interimResults=false;r.onresult=e=>window.onDictation(e.results[0][0].transcript);r.onerror=()=>toast('Micro indisponible');r.start();toast('Parlez maintenant…')};
+window.onDictation=txt=>{if(!txt){toast('Rien entendu, réessayez');return}const ta=$('#dictT');ta.value=(ta.value?ta.value+' ':'')+txt;dictAnalyse()};
+function dictAnalyse(){DP=parseDictee($('#dictT').value);
+ $('#dictPrev').innerHTML=DP.length?DP.map((x,i)=>x.k==='sec'?`<div class="dp sec"><input type="checkbox" data-dp="${i}" checked><span>${esc(x.d)}</span></div>`
+  :`<div class="dp"><input type="checkbox" data-dp="${i}" checked><span>${esc(x.d)}${x.ci<0?' <span class="tag">ligne libre</span>':''}</span><b class="num">${esc(fmtN(x.q))} ${esc(x.u)}</b><span class="b">${x.p?eur(x.p)+' / '+esc(x.u)+' · '+eur(x.q*x.p):'prix à compléter'}${x.said?' · compris : « '+esc(x.said)+' »':''}</span></div>`).join('')
+  :'<p class="muted">Je n\'ai trouvé aucune quantité. Exemple : « faïence 14 m2 ».</p>';$('#dictOk').style.display=DP.some(x=>!x.k)?'':'none'}
+$('#dictGo').onclick=dictAnalyse;
+$('#dictOk').onclick=()=>{const keep=new Set($$('#dictPrev [data-dp]').filter(c=>c.checked).map(c=>+c.dataset.dp));let n=0;
+ DP.forEach((x,i)=>{if(!keep.has(i))return;if(x.k==='sec'){D.lines.push({k:'sec',d:x.d});return}n++;if(x.ci>=0){const c=S.cat[x.ci];D.lines.push({d:c.d,q:x.q,u:x.u,p:c.p,c:costOf(c),t:c.t,ch:!!c.ch,comp:clone(c.comp||[]),h:num(c.h)})}else D.lines.push({d:x.d,q:x.q,u:x.u,p:0,t:D.lines.find(l=>!l.k)?.t??10})});
+ $('#ovDict').classList.remove('on');renderLines('#linesD',D);renderTots('#totsD',D);persistD();toast(n+' ligne(s) ajoutée(s)')};
+
+/* ================= v1.6 : temps passé ================= */
+const tPrev=X=>r2((X.lines||[]).filter(priced).reduce((s,l)=>s+num(l.q)*num(l.h),0));
+const tReal=X=>r2((X.temps||[]).reduce((s,t)=>s+num(t.h),0));
+function renderTemps(){const p=tPrev(D),r=tReal(D),over=p&&r>p;$('#sTps').textContent=r||p?`${fmtN(r)} h / ${fmtN(p)} h prévues`:'';
+ $('#eTps').innerHTML=`<div class="mg${over?' low':''}"><span>Réalisé <b>${fmtN(r)} h</b>${p?` sur <b>${fmtN(p)} h</b> prévues`:''}</span><b>${p?Math.round(r/p*100)+' %':''}</b></div>${p?`<div class="bar2${over?' over':''}"><i style="width:${Math.min(100,r/p*100).toFixed(0)}%"></i></div>`:'<p class="muted" style="margin:6px 0">Le temps prévu vient de la composition de vos prestations (Réglages).</p>'}
+  ${over?`<p class="danger" style="margin:4px 0">Dépassement de ${fmtN(r-p)} h : pensez-y pour vos prochains prix.</p>`:''}
+  ${(D.temps||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<div class="te"><span class="grow">${esc(frDate(t.date))}${t.note?' · '+esc(t.note):''}</span><b class="num">${esc(fmtN(t.h))} h</b><button class="x" data-tdel="${esc(t.id)}" aria-label="Supprimer">✕</button></div>`).join('')}
+  <div class="row" style="margin-top:8px"><input type="date" id="tD" value="${today()}" style="width:auto;flex:1"><input id="tH" inputmode="decimal" placeholder="Heures" style="width:90px"></div>
+  <div class="row" style="margin-top:6px"><button data-th="4">+ 4 h</button><button data-th="8">+ 8 h (journée)</button><button class="go grow" data-th="x">Ajouter</button></div>`}
+function addTemps(dv,date,h,note){if(!(h>0))return false;(dv.temps=dv.temps||[]).push({id:uid(),date,h,note:note||''});return true}
+$('#eTps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.tdel){D.temps=(D.temps||[]).filter(t=>t.id!==b.dataset.tdel);persistD();renderTemps();return}
+ if(b.dataset.th){const h=b.dataset.th==='x'?num($('#tH').value):num(b.dataset.th);if(addTemps(D,$('#tD').value||today(),h)){persistD();renderTemps();toast(fmtN(h)+' h ajoutée(s)')}else toast('Indiquez un nombre d\'heures')}});
+$('#evPt').onclick=()=>{readEv();const dv=S.devis[E.devisId];if(!dv){toast('Liez d\'abord un devis à ce chantier');return}
+ const [a,b]=[E.h1,E.h2].map(x=>{const[h,m]=(x||'0:0').split(':').map(Number);return h+m/60});let h=r2(Math.max(0,b-a));if(h>=7)h-=1;if(!h)h=8;
+ const d=E.date<=today()&&today()<=(E.dateFin||E.date)?today():E.date;addTemps(dv,d,h,E.titre||'');persist();toast(`${fmtN(h)} h pointées sur le devis ${dv.no}`)};
+
+/* ================= v1.6 : réception et rapport de fin de chantier ================= */
+function makePad(cv){let x,draw=false,dirty=false;const pt=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+ const reset=()=>{const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;x=cv.getContext('2d');x.scale(d,d);x.fillStyle='#fff';x.fillRect(0,0,r.width,r.height);x.lineWidth=2.4;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#111';dirty=false};
+ cv.addEventListener('pointerdown',e=>{draw=true;dirty=true;cv.setPointerCapture(e.pointerId);const[a,b]=pt(e);x.beginPath();x.moveTo(a,b);x.lineTo(a+.1,b+.1);x.stroke()});
+ cv.addEventListener('pointermove',e=>{if(!draw)return;const[a,b]=pt(e);x.lineTo(a,b);x.stroke()});['pointerup','pointercancel'].forEach(t=>cv.addEventListener(t,()=>draw=false));
+ return{reset,dirty:()=>dirty,data:()=>{const w=Math.min(600,cv.width),h=Math.round(cv.height*w/cv.width),c=document.createElement('canvas');c.width=w;c.height=h;const y=c.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,w,h);y.drawImage(cv,0,0,w,h);return c.toDataURL('image/jpeg',0.8)}}}
+const recPad=makePad($('#recCv'));let REC=null;
+function renderRecep(){const r=D.recep,el=$('#eRec'),avis=!!S.me.avisUrl;
+ $('#sRec').textContent=r?`réception le ${frDate(r.date)}`:'';
+ if(!r){el.innerHTML=`<p class="muted" style="margin:0 0 8px">Quand les travaux sont terminés : faites signer le procès-verbal de réception au client, puis envoyez-lui le rapport avec les photos.</p><button class="go" id="recGo" style="width:100%">Réception des travaux (procès-verbal)</button>`;return}
+ const nr=(r.reserves||[]).length;
+ el.innerHTML=`<div class="mg"><span>Réception le <b>${esc(frDate(r.date))}</b><br><span class="muted">${nr?`${nr} réserve(s)${r.levee?` · levées le ${esc(frDate(r.levee))}`:' · à lever'}`:'Sans réserve'} · signé par ${esc(r.sign?.nom||'')}</span></span></div>
+  <div class="acts" style="margin:8px 0 0"><button class="go" id="recPdf">Envoyer le PV (PDF)</button><button class="go" id="recRap">Rapport de fin de chantier</button>${nr&&!r.levee?'<button id="recLev" class="wide">Réserves levées aujourd\'hui</button>':''}<button id="recDel" class="danger wide">Annuler la réception</button></div>`}
+$('#eRec').addEventListener('click',async e=>{const id=e.target.id;
+ if(id==='recGo'){const c=S.clients[D.clientId]||{};REC={date:today(),mode:'sans',reserves:[]};$('#recDate').value=REC.date;$('#recNom').value=c.nom||'';recMode('sans');openOv('ovRec');requestAnimationFrame(recPad.reset)}
+ if(id==='recPdf')shareFile(safeName(`PV reception ${D.no}${cliName(D.clientId)?' - '+cliName(D.clientId):''}.pdf`),buildPV(D),'application/pdf',`Procès-verbal de réception des travaux – devis n° ${D.no}`);
+ if(id==='recRap'){toast('Préparation du rapport…');const b=await buildRapport(D);shareFile(safeName(`Rapport fin de chantier ${D.no}${cliName(D.clientId)?' - '+cliName(D.clientId):''}.pdf`),b,'application/pdf',`Rapport de fin de chantier – ${D.obj||'devis n° '+D.no}`)}
+ if(id==='recLev'){D.recep.levee=today();persistD();renderRecep();toast('Réserves levées')}
+ if(id==='recDel'&&await ask('Annuler la réception enregistrée ?','Annuler la réception')){delete D.recep;persistD();renderRecep()}});
+function recMode(m){REC.mode=m;$$('#recMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));renderRecRes()}
+function renderRecRes(){$('#recRes').innerHTML=REC.mode==='avec'?REC.reserves.map((r,i)=>`<div class="rr"><input data-ri="${i}" data-rf="t" value="${esc(r.t)}" placeholder="Réserve (ex. joint à reprendre douche)"><input type="date" data-ri="${i}" data-rf="d" value="${esc(r.d)}" aria-label="Délai"><button class="x" data-rdel="${i}" aria-label="Retirer">✕</button></div>`).join('')+'<button id="recAdd">+ Réserve</button>':''}
+$('#recMode').onclick=e=>{const b=e.target.closest('[data-m]');if(b){recMode(b.dataset.m);if(b.dataset.m==='avec'&&!REC.reserves.length){REC.reserves.push({t:'',d:addDays(today(),30)});renderRecRes()}}};
+$('#recRes').addEventListener('input',e=>{const t=e.target;if(t.dataset.ri!=null)REC.reserves[+t.dataset.ri][t.dataset.rf]=t.value});
+$('#recRes').addEventListener('click',e=>{if(e.target.id==='recAdd'){REC.reserves.push({t:'',d:addDays(today(),30)});renderRecRes()}const b=e.target.closest('[data-rdel]');if(b){REC.reserves.splice(+b.dataset.rdel,1);renderRecRes()}});
+$('#recClr').onclick=()=>recPad.reset();
+$('#recOk').onclick=()=>{if(!recPad.dirty()){toast('Le client doit signer dans le cadre');return}const res=REC.mode==='avec'?REC.reserves.filter(r=>r.t.trim()):[];
+ D.recep={date:$('#recDate').value||today(),reserves:res,sign:{img:recPad.data(),nom:$('#recNom').value.trim()},at:new Date().toISOString()};persistD();$('#ovRec').classList.remove('on');renderEdit();toast('Réception enregistrée')};
+function pdfHead(P,title,sub){const me=S.me,M=15,R=195,grey=[110,104,96];let y=14;
+ if(me.logo){const rt=P.imgRatio(me.logo);let h=18,w=h/rt;if(w>50){w=50;h=w*rt}P.image(me.logo,M,y,w,h);y+=h+3}
+ P.text(me.nom||'',M,y+5,{size:13,bold:true});y+=10;for(const l of[...String(me.adr||'').split('\n'),me.tel&&'Tél. '+me.tel,me.siret&&'SIRET '+me.siret].filter(Boolean)){P.text(l,M,y,{size:9,color:grey});y+=4.2}
+ const tl=P.wrap(title,110,15,true);tl.forEach((t,i)=>P.text(t,R,20+i*6.5,{size:15,bold:true,color:[200,55,30],align:'right'}));if(sub)P.text(sub,R,22+tl.length*6.5,{size:9.5,align:'right'});return Math.max(y,30+tl.length*6.5)+6}
+function pdfFoot(P){const me=S.me,n=P.pages.length,foot=[me.nom,me.siret&&'SIRET '+me.siret].filter(Boolean).join(' · ');P.pages.forEach((pg,i)=>{P.c=pg;if(foot)P.text(foot,105,289,{size:7.5,color:[110,104,96],align:'center'});if(n>1)P.text(`${i+1}/${n}`,195,289,{size:7.5,color:[110,104,96],align:'right'})})}
+function buildPV(X){const P=new Pdf().page(),M=15,R=195,W=R-M,grey=[110,104,96],r=X.recep,cl=S.clients[X.clientId]||{},me=S.me;let y=pdfHead(P,'PROCÈS-VERBAL DE RÉCEPTION DES TRAVAUX',`Devis n° ${X.no}`);
+ const para=(t,o={})=>{const ls=P.wrap(t,W,o.size||10,o.bold);ls.forEach(s=>{if(y>275){P.page();y=20}P.text(s,M,y,{size:o.size||10,bold:o.bold,color:o.color});y+=(o.size||10)*0.45});y+=2.5};
+ para(`Entreprise : ${me.nom||''}${me.adr?', '+oneLine(me.adr):''}`);para(`Maître d'ouvrage (client) : ${cl.nom||''}${cl.adr?', '+oneLine(cl.adr):''}`);
+ para(`Adresse des travaux : ${X.chantier||oneLine(cl.adr)||'—'}`);para(`Travaux : ${X.obj||'—'} (devis n° ${X.no} du ${frDate(X.date)})`);y+=2;
+ para(`Après visite des travaux réalisés, le maître d'ouvrage déclare, à la date du ${frDate(r.date)} :`,{bold:true});
+ if(!(r.reserves||[]).length)para('accepter la réception des travaux SANS RÉSERVE.',{bold:true});
+ else{para('accepter la réception des travaux AVEC LES RÉSERVES suivantes :',{bold:true});r.reserves.forEach((x,i)=>para(`${i+1}. ${x.t}${x.d?` – à lever avant le ${frDate(x.d)}`:''}`));para('L\'entreprise s\'engage à lever ces réserves dans les délais indiqués.')}
+ if(r.levee)para(`Réserves levées le ${frDate(r.levee)}.`,{bold:true});
+ y+=2;para('La réception fait courir les garanties légales : garantie de parfait achèvement (1 an), garantie biennale de bon fonctionnement des équipements (2 ans) et garantie décennale (10 ans).',{size:9,color:grey});
+ if(me.ass)para(`Assurance décennale de l'entreprise : ${me.ass}`,{size:9,color:grey});
+ if(y+42>280){P.page();y=20}y+=4;const bw=(W-8)/2;
+ P.rect(M,y,bw,36,{stroke:[180,175,168],dash:true});P.text('Pour l\'entreprise',M+3,y+5,{size:9,color:grey});P.text(me.nom||'',M+3,y+10,{size:9});
+ P.rect(M+bw+8,y,bw,36,{stroke:[180,175,168],dash:true});P.text(`Le maître d'ouvrage – ${r.sign?.nom||''}, le ${frDate(r.date)}`,M+bw+11,y+5,{size:9,color:grey});
+ if(r.sign?.img){const rt=P.imgRatio(r.sign.img);let h=24,w=h/rt;if(w>bw-6){w=bw-6;h=w*rt}P.image(r.sign.img,M+bw+11,y+8,w,h)}
+ pdfFoot(P);return P.bytes()}
+async function buildRapport(X){const P=new Pdf().page(),M=15,R=195,W=R-M,grey=[110,104,96],cl=S.clients[X.clientId]||{};let y=pdfHead(P,'RAPPORT DE FIN DE CHANTIER',X.recep?`Réception le ${frDate(X.recep.date)}`:frDate(today()));
+ const txt=(t,o={})=>{P.wrap(t,W,o.size||10,o.bold).forEach(s=>{if(y>278){P.page();y=20}P.text(s,M,y,{size:o.size||10,bold:o.bold,color:o.color});y+=(o.size||10)*0.45});y+=1.5};
+ txt(`Client : ${cl.nom||''}`,{bold:true});txt(`Chantier : ${X.chantier||oneLine(cl.adr)||'—'}`);txt(`Travaux : ${X.obj||'—'} (devis n° ${X.no})`);y+=3;
+ txt('Travaux réalisés',{bold:true,size:11});let sec='';for(const l of X.lines){if(l.k==='sec'){sec=l.d;txt(l.d,{bold:true,size:9.5});continue}if(!priced(l))continue;txt(`• ${l.d} : ${fmtN(l.q)} ${l.u}`,{size:9.5})}
+ const ph=Object.values(S.photos).filter(p=>p.devisId===X.id).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+ for(const[tag,label]of[['avant','Avant les travaux'],['pendant','Pendant les travaux'],['apres','Travaux terminés']]){const L=ph.filter(p=>p.tag===tag).slice(0,6);if(!L.length)continue;
+  y+=4;if(y>240){P.page();y=20}txt(label,{bold:true,size:11});const cw=(W-6)/2;let col=0,rowH=0;
+  for(const p of L){const img=await imgGet(p.id)||p.thumb;let rt=P.imgRatio(img),w=cw,h=w*rt;if(h>80){h=80;w=h/rt}if(col===0&&y+h>280){P.page();y=20}
+   P.image(img,M+col*(cw+6)+(cw-w)/2,y,w,h);if(p.note)P.text(p.note.slice(0,60),M+col*(cw+6),y+h+4,{size:8,color:grey});rowH=Math.max(rowH,h+(p.note?7:3));col++;if(col===2){col=0;y+=rowH+3;rowH=0}}
+  if(col)y+=rowH+3}
+ if(!ph.length){y+=3;txt('Aucune photo n\'a été prise pour ce chantier.',{color:grey,size:9})}
+ if(X.recep){y+=4;txt(`Réception des travaux le ${frDate(X.recep.date)}${(X.recep.reserves||[]).length?` avec ${X.recep.reserves.length} réserve(s)${X.recep.levee?', levées le '+frDate(X.recep.levee):''}`:', sans réserve'}.`,{bold:true})}
+ y+=2;txt('Conseils d\'entretien : nettoyez les sols carrelés à l\'eau claire additionnée d\'un détergent neutre ; évitez les produits acides sur les joints ciment. Pour une chape ou un carrelage neuf, attendez le temps de séchage indiqué avant d\'y installer des meubles lourds.',{size:9,color:grey});
+ txt(`Merci pour votre confiance.${S.me.nom?' – '+S.me.nom:''}`,{size:10});
+ pdfFoot(P);return P.bytes()}
+
+/* ================= v1.6 : notification quotidienne (Android) ================= */
+let dailyT;function syncDaily(){if(!(isApp&&Android.setDailySummary))return;clearTimeout(dailyT);dailyT=setTimeout(()=>{const out={},R=toRelance().length;
+ for(let i=0;i<7;i++){const d=addDays(today(),i),ev=evOn(d),rap=evOn(addDays(d,1)).filter(e=>telOf(e)).length,parts=[];
+  if(ev.length)parts.push(`${ev.length} rendez-vous : `+ev.slice(0,3).map(e=>`${e.h1||''} ${cliName(e.clientId)||e.titre||''}`.trim()).join(', '));
+  if(i===0&&R)parts.push(`${R} relance(s) à faire`);if(rap)parts.push(`${rap} rappel(s) client à envoyer pour demain`);out[d]=parts.join(' · ')}
+ try{Android.setDailySummary(JSON.stringify(out))}catch(e){}},1500)}
 
 /* ================= factures ================= */
 let filtF='tous',F=null;

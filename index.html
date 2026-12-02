@@ -9,6 +9,7 @@
 <main>
 <!-- AGENDA -->
 <section class="view on" id="v-agenda">
+  <input id="hq" type="search" placeholder="Rechercher un client, un devis, une facture…" style="margin-bottom:8px"><div id="hqRes"></div>
   <div id="home"></div>
   <div class="wk"><button id="wPrev" aria-label="Semaine précédente">‹</button><b id="wkLbl"></b><button id="wNext" aria-label="Semaine suivante">›</button><button id="wToday">Auj.</button></div>
   <div id="days"></div>
@@ -36,32 +37,34 @@
     <div class="g2"><div><label class="f" for="d_debut">Début des travaux prévu</label><input type="date" id="d_debut" data-d="debut"></div><div><label class="f" for="d_duree">Durée estimée</label><input id="d_duree" data-d="duree" placeholder="Ex. 4 jours + 7 jours de séchage"></div></div>
     <div class="g2"><div><label class="f" for="d_date">Date</label><input type="date" id="d_date" data-d="date"></div><div><label class="f" for="d_valid">Validité (jours)</label><input type="number" min="1" id="d_valid" data-d="valid"></div></div>
   </div>
-  <div class="card"><h3>Métré</h3><p class="muted" style="margin:0 0 6px">Mesures en mètres. La surface et le périmètre remplissent les quantités en m² et en ml.</p>
+  <details class="card"><summary><h3>Métré <span class="sum" id="sMet"></span></h3></summary><p class="muted" style="margin:0 0 6px">Mesures en mètres. La surface et le périmètre remplissent les quantités en m² et en ml.</p>
     <div id="mtRows"></div>
     <div class="row"><button id="mtAdd">+ Pièce</button><label class="row" style="gap:6px">Chutes<input type="number" id="mtChute" min="0" max="50" step="1" style="width:70px;text-align:right"> %</label></div>
     <div class="mtot" id="mtTot"></div>
     <button id="mtApply" class="wide" style="width:100%">Appliquer le métré aux lignes du devis</button>
-  </div>
+  </details>
   <div class="card"><h3>Prestations</h3><p class="muted" style="margin:0">Dans Qté, vous pouvez taper un calcul : 5,2*4,1 ou 12+8,5.</p>
     <div id="linesD"></div>
-    <div class="row" style="margin-top:8px"><button class="go" id="eCat">+ Mes prestations</button><button id="eLine">+ Ligne libre</button><button id="eSec">+ Section</button><button id="eTxt">+ Texte</button></div>
+    <div class="row" style="margin-top:8px"><button class="go" id="eCat">+ Mes prestations</button><button class="go" id="eDict">Dictée rapide</button><button id="eLine">+ Ligne libre</button><button id="eSec">+ Section</button><button id="eTxt">+ Texte</button></div>
   </div>
-  <div class="card" id="matCard"><h3>Matériaux à prévoir</h3><p class="muted" style="margin:0 0 6px">Calculé d'après la composition de vos prestations, arrondi à l'unité d'achat.</p><div id="matList"></div><button id="matShare" style="width:100%;margin-top:8px">Envoyer la liste (fournisseur, collègue…)</button></div>
+  <details class="card" id="matCard"><summary><h3>Matériaux à prévoir <span class="sum" id="sMat"></span></h3></summary><p class="muted" style="margin:0 0 6px">Calculé d'après la composition de vos prestations, arrondi à l'unité d'achat.</p><div id="matList"></div><button id="matShare" style="width:100%;margin-top:8px">Envoyer la liste (fournisseur, collègue…)</button></details>
   <div class="card"><h3>Totaux</h3>
     <div class="g2"><div><label class="f" for="d_remise">Remise %</label><input type="number" min="0" max="100" step="0.5" id="d_remise" data-d="remise"></div><div><label class="f" for="d_acompte">Acompte %</label><input type="number" min="0" max="100" step="5" id="d_acompte" data-d="acompte"></div></div>
     <label class="chk"><input type="checkbox" id="d_franchise" data-d="franchise"> Pas de TVA (franchise en base, auto-entrepreneur)</label>
     <div class="tots" id="totsD" style="margin-top:10px"></div>
     <div id="margeD"></div>
   </div>
-  <div class="card"><h3>Conditions</h3>
+  <details class="card"><summary><h3>Conditions et remarques</h3></summary>
     <label class="f" for="d_cond">Conditions de paiement</label><textarea id="d_cond" data-d="cond" rows="2"></textarea>
     <label class="f" for="d_notes">Remarques (délais, support, temps de séchage…)</label><textarea id="d_notes" data-d="notes" rows="3"></textarea>
-  </div>
-  <div class="card"><h3>Photos du chantier <button id="ePhAdd">+ Photo</button></h3><div class="ph" id="ePh"></div><p class="muted" id="ePhE" style="margin:6px 0 0">Prenez des photos avant, pendant et après les travaux.</p></div>
+  </details>
   <div class="card"><h3>Signature du client</h3><div id="eSig"></div></div>
-  <div class="card"><h3>Facturation</h3><div id="eFact"></div>
+  <details class="card"><summary><h3>Photos du chantier <span class="sum" id="sPh"></span></h3></summary><button id="ePhAdd" class="go" style="width:100%">+ Ajouter des photos</button><div class="ph" id="ePh"></div><p class="muted" id="ePhE" style="margin:6px 0 0">Prenez des photos avant, pendant et après les travaux : elles servent au rapport de fin de chantier.</p></details>
+  <details class="card"><summary><h3>Temps passé <span class="sum" id="sTps"></span></h3></summary><div id="eTps"></div></details>
+  <details class="card"><summary><h3>Facturation <span class="sum" id="sFact"></span></h3></summary><div id="eFact"></div>
     <div class="acts" style="margin:10px 0 0"><button id="fAc">Facture d'acompte</button><button id="fSo">Facture de solde</button><button id="fSi" class="wide">Situation de travaux (avancement)</button><button id="fTo" class="wide">Facture du montant total</button></div>
-  </div>
+  </details>
+  <details class="card"><summary><h3>Fin de chantier <span class="sum" id="sRec"></span></h3></summary><div id="eRec"></div></details>
   <div class="acts">
     <button class="go wide" id="ePdf">Envoyer le devis (PDF)</button>
     <button id="eSave">Enregistrer le PDF</button>
@@ -71,6 +74,7 @@
     <button id="eTpl" class="wide">Enregistrer comme modèle</button>
     <button id="eDel" class="danger wide">Supprimer le devis</button>
   </div>
+  <div class="ebar"><span class="grow"><small>Total TTC</small><b id="eBarT"></b></span><button id="eBarPdf">PDF</button><button class="go" id="eBarSend">Envoyer</button></div>
 </section>
 
 <!-- FACTURES LIST -->
@@ -173,6 +177,7 @@
   <label class="f" for="e_dv">Devis lié</label><select id="e_dv"></select>
   <label class="f" for="e_notes">Notes</label><textarea id="e_notes" rows="2" placeholder="Accès, code portail, matériel à prévoir…"></textarea>
   <div class="row" style="margin-top:14px"><button class="go grow" type="submit">Enregistrer</button><a class="btn" id="evMap" target="_blank" rel="noopener">Itinéraire</a><a class="btn" id="evWa" target="_blank" rel="noopener">Confirmer par WhatsApp</a><button type="button" id="evDel" class="danger">Supprimer</button></div>
+  <button type="button" id="evPt" style="width:100%;margin-top:8px">Pointer cette journée sur le chantier</button>
 </form></div>
 <!-- catalogue -->
 <div class="ov" id="ovCat"><div class="sh"><h2>Mes prestations<button type="button" class="ghost" data-close>Terminé</button></h2><p class="muted" style="margin:0 0 8px" id="catHint">Touchez une prestation pour l'ajouter.</p><div id="catList"></div></div></div>
@@ -236,6 +241,22 @@
   <p class="muted" style="margin:0 0 8px">Le modèle garde les lignes, sections, options, métré et conditions, mais pas le client.</p>
   <label class="f" for="tplNom">Nom du modèle</label><input id="tplNom" required placeholder="Ex. Salle de bain complète">
   <button class="go" type="submit" style="width:100%;margin-top:12px">Enregistrer le modèle</button></form></div>
+<!-- dictée -->
+<div class="ov" id="ovDict"><div class="sh"><h2>Dictée rapide<button type="button" class="ghost" data-close>Fermer</button></h2>
+  <p class="muted" style="margin:0 0 6px">Dites ou tapez vos travaux pièce par pièce, par exemple : « Salle de bain : étanchéité 6 m², faïence 14 m², plinthes 9 mètres. Cuisine : ragréage 12 m², carrelage 12 m². » Vous pouvez aussi utiliser le micro de votre clavier.</p>
+  <textarea id="dictT" rows="4" placeholder="Salle de bain faïence 14 m2, plinthes 9 mètres…"></textarea>
+  <div class="row" style="margin-top:8px"><button id="dictMic" class="go">Parler</button><button id="dictGo" class="grow">Analyser</button></div>
+  <div id="dictPrev" style="margin-top:10px"></div>
+  <button class="go" id="dictOk" style="width:100%;margin-top:10px;display:none">Ajouter au devis</button></div></div>
+<!-- réception -->
+<div class="ov" id="ovRec"><div class="sh"><h2>Réception des travaux<button type="button" class="ghost" data-close>Annuler</button></h2>
+  <p class="muted" style="margin:0 0 6px">Le client constate la fin des travaux et les accepte, avec ou sans réserves. La réception fait démarrer les garanties (parfait achèvement, biennale, décennale).</p>
+  <label class="f" for="recDate">Date de réception</label><input type="date" id="recDate">
+  <div class="seg s3" id="recMode" style="grid-template-columns:1fr 1fr;margin-top:10px"><button type="button" data-m="sans">Sans réserve</button><button type="button" data-m="avec">Avec réserves</button></div>
+  <div id="recRes" style="margin-top:8px"></div>
+  <label class="f" for="recNom">Nom du client signataire</label><input id="recNom">
+  <label class="f">Signature du client</label><canvas id="recCv" class="sigpad"></canvas>
+  <div class="row" style="margin-top:10px"><button id="recClr">Effacer</button><button class="go grow" id="recOk">Valider la réception</button></div></div></div>
 <!-- confirm -->
 <div class="ov" id="ovAsk"><div class="sh"><h2 id="askT">Confirmer</h2><p id="askM"></p><div class="row"><button id="askNo" class="grow">Annuler</button><button id="askOk" class="go grow">Confirmer</button></div></div></div>
 <input type="file" id="filePh" accept="image/*" multiple hidden>
