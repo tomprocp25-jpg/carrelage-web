@@ -113,7 +113,7 @@
 
 <!-- CLIENTS -->
 <section class="view" id="v-clients">
-  <input id="qC" type="search" placeholder="Chercher un client…">
+  <div class="row" style="flex-wrap:nowrap"><input id="qC" type="search" placeholder="Chercher un client…" class="grow"><button id="cImp">Importer</button></div>
   <div id="listC" style="margin-top:10px"></div>
   <button class="go fab" id="fabC">+ Nouveau client</button>
 </section>
@@ -257,11 +257,16 @@
   <label class="f" for="recNom">Nom du client signataire</label><input id="recNom">
   <label class="f">Signature du client</label><canvas id="recCv" class="sigpad"></canvas>
   <div class="row" style="margin-top:10px"><button id="recClr">Effacer</button><button class="go grow" id="recOk">Valider la réception</button></div></div></div>
+<!-- import clients -->
+<div class="ov" id="ovCimp"><div class="sh"><h2>Importer des clients<button type="button" class="ghost" data-close>Annuler</button></h2>
+  <p class="muted" style="margin:0 0 8px" id="cimpInfo"></p><div id="cimpList"></div>
+  <button class="go" id="cimpOk" style="width:100%;margin-top:10px">Importer</button></div></div>
 <!-- confirm -->
 <div class="ov" id="ovAsk"><div class="sh"><h2 id="askT">Confirmer</h2><p id="askM"></p><div class="row"><button id="askNo" class="grow">Annuler</button><button id="askOk" class="go grow">Confirmer</button></div></div></div>
 <input type="file" id="filePh" accept="image/*" multiple hidden>
 <input type="file" id="fileLogo" accept="image/*" hidden>
 <input type="file" id="fileLib" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,*/*" hidden>
+<input type="file" id="fileCli" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,*/*" hidden>
 <input type="file" id="fileBk" accept=".json,application/json,*/*" hidden>
 <div class="toast" id="toast"></div>
 <script src="pdf.js"></script>

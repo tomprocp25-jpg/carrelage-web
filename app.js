@@ -1,6 +1,6 @@
 'use strict';
 {
-const APP_VER='1.6';
+const APP_VER='1.6.1';
 /* ================= utilitaires ================= */
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -567,6 +567,36 @@ let dailyT;function syncDaily(){if(!(isApp&&Android.setDailySummary))return;clea
   if(ev.length)parts.push(`${ev.length} rendez-vous : `+ev.slice(0,3).map(e=>`${e.h1||''} ${cliName(e.clientId)||e.titre||''}`.trim()).join(', '));
   if(i===0&&R)parts.push(`${R} relance(s) à faire`);if(rap)parts.push(`${rap} rappel(s) client à envoyer pour demain`);out[d]=parts.join(' · ')}
  try{Android.setDailySummary(JSON.stringify(out))}catch(e){}},1500)}
+
+/* ================= import de clients (export Tolteck ou tout fichier Excel/CSV) ================= */
+let CIMP=[];
+$('#cImp').onclick=()=>{$('#fileCli').value='';$('#fileCli').click()};
+function fmtAdr(a){a=String(a||'').trim().replace(/,\s*France\s*$/i,'');const m=a.match(/^(.*?),?\s*(\d{5}\s+[^,]+)$/);return m&&m[1]?m[1].trim()+'\n'+m[2].trim():a}
+function mapClients(rows){
+ const KC={type:/^type/i,civ:/civilit/i,pre:/pr[ée]nom/i,nom:/^nom$|^nom du client|^nom et pr[ée]nom/i,ent:/entreprise|soci[ée]t[ée]|raison sociale/i,fisc:/fiscal|siret|siren|tva/i,mail:/mail/i,tel:/t[ée]l[ée]?phone|^t[ée]l|portable|mobile/i,adr:/^adresse/i,cp:/code postal|^cp$/i,ville:/^ville|commune/i,notes:/^note|comment/i};
+ let h=-1,best=0;for(let i=0;i<Math.min(20,rows.length);i++){const sc=Object.values(KC).filter(re=>rows[i].some(c=>re.test(String(c||'').trim()))).length;if(sc>best){best=sc;h=i}}
+ if(h<0||best<2)return null;
+ const head=rows[h].map(c=>String(c||'').trim()),col={};for(const k in KC)col[k]=head.findIndex(c=>KC[k].test(c)&&!(k!=='mail'&&/mail/i.test(c))&&!(k==='adr'&&/t[ée]l/i.test(c)));
+ if(col.nom<0)col.nom=head.findIndex(c=>/^nom/i.test(c)&&!KC.ent.test(c));
+ const out=[];
+ for(const r of rows.slice(h+1)){const g=k=>col[k]>=0?String(r[col[k]]??'').trim():'';
+  const pro=/entreprise|professionnel|soci/i.test(g('type'))||(!g('nom')&&!!g('ent'));
+  const nom=(pro&&g('ent'))?g('ent'):[g('civ'),g('pre'),g('nom')].filter(Boolean).join(' ')||g('ent');if(!nom)continue;
+  const list=(v,re)=>v.split(re).map(x=>x.trim()).filter(Boolean),mails=list(g('mail'),/[\n;,]+/),tels=list(g('tel'),/[\n;]+/),adrs=list(g('adr'),/\n+/);
+  let adr=adrs.length?fmtAdr(adrs[0]):'';if(g('cp')||g('ville'))adr=(adr?adr+'\n':'')+[g('cp'),g('ville')].filter(Boolean).join(' ');
+  const f=g('fisc').replace(/\s/g,''),fd=f.replace(/\D/g,'');
+  const notes=[g('notes'),mails.length>1&&'Autres e-mails : '+mails.slice(1).join(', '),tels.length>1&&'Autres téléphones : '+tels.slice(1).join(', '),adrs.length>1&&'Autres adresses :\n'+adrs.slice(1).map(x=>x.replace(/,\s*France\s*$/i,'')).join('\n'),pro&&g('nom')&&'Contact : '+[g('civ'),g('pre'),g('nom')].filter(Boolean).join(' ')].filter(Boolean).join('\n');
+  out.push({nom,pro,tel:tels[0]||'',mail:mails[0]||'',adr,notes,tva:/^[A-Z]{2}/i.test(f)?f.toUpperCase():'',siren:/^[A-Z]{2}/i.test(f)?fd.slice(-9):(fd.length>=9?fd.slice(0,9):'')})}
+ return out}
+$('#fileCli').onchange=async e=>{const f=e.target.files[0];if(!f)return;toast('Lecture du fichier…');let rows;
+ try{const buf=await f.arrayBuffer(),u=new Uint8Array(buf);rows=(u[0]===0x50&&u[1]===0x4b)?await readXlsx(buf):parseCSV(decodeText(buf))}catch(err){toast('Fichier illisible. Utilisez un fichier .xlsx ou .csv.');return}
+ const L=mapClients(rows.map(r=>r.map(c=>String(c??''))));if(!L||!L.length){toast('Aucun client reconnu dans ce fichier');return}
+ const ex=new Set(Object.values(S.clients).map(c=>c.nom.trim().toLowerCase()));CIMP=L.map(c=>({...c,dup:ex.has(c.nom.trim().toLowerCase())}));
+ const nNew=CIMP.filter(c=>!c.dup).length,nPro=CIMP.filter(c=>c.pro).length;
+ $('#cimpInfo').textContent=`${CIMP.length} clients trouvés dans « ${f.name} » : ${nNew} nouveaux${CIMP.length-nNew?`, ${CIMP.length-nNew} déjà présents (ignorés)`:''}. Dont ${nPro} entreprise(s).`;
+ $('#cimpList').innerHTML=CIMP.slice(0,30).map(c=>`<div class="it" style="cursor:default${c.dup?';opacity:.5':''}"><span class="a">${esc(c.nom)}</span><span class="tag">${c.dup?'déjà présent':c.pro?'entreprise':'particulier'}</span><span class="b" style="grid-column:1/-1">${esc([c.tel,c.mail,oneLine(c.adr)].filter(Boolean).join(' · ')||'—')}</span></div>`).join('')+(CIMP.length>30?`<p class="muted">… et ${CIMP.length-30} autres.</p>`:'');
+ $('#cimpOk').textContent=`Importer ${nNew} client(s)`;$('#cimpOk').disabled=!nNew;openOv('ovCimp')};
+$('#cimpOk').onclick=()=>{let n=0;for(const c of CIMP){if(c.dup)continue;const id=uid();const{dup,...rest}=c;S.clients[id]={id,...rest,created:Date.now()};n++}persist();$('#ovCimp').classList.remove('on');show('clients');toast(n+' clients importés')};
 
 /* ================= factures ================= */
 let filtF='tous',F=null;
